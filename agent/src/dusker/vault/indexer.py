@@ -1,16 +1,19 @@
-"""Incremental disk-first indexer for ~/Worklog_Vault/."""
+"""Incremental disk-first indexer for ~/Worklog_Vault/ (PDF, DOCX/DOC, Office, OCR, Markdown)."""
 
 from __future__ import annotations
 
 import hashlib
 import re
+import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from dusker.vault.db import VaultDB
 
 
-TEXT_EXTS = {".md", ".txt", ".log", ".csv", ".json", ".yaml", ".yml"}
+TEXT_EXTS = {".md", ".txt", ".log", ".csv", ".json", ".yaml", ".yml", ".html", ".htm", ".xml"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+OFFICE_EXTS = {".docx", ".doc", ".pptx", ".xlsx", ".rtf", ".odt"}
 
 
 def sha256_file(path: Path) -> str:
@@ -22,8 +25,11 @@ def sha256_file(path: Path) -> str:
 
 
 def extract_doc_date(path: Path) -> str | None:
-    m = re.search(r"(\d{4}-\d{2}-\d{2})", path.stem)
-    return m.group(1) if m else None
+    for candidate in (path.stem, path.parent.name):
+        m = re.search(r"(\d{4}-\d{2}-\d{2})", candidate)
+        if m:
+            return m.group(1)
+    return None
 
 
 def summarize_text(text: str, fallback: str) -> str:
@@ -34,32 +40,95 @@ def summarize_text(text: str, fallback: str) -> str:
     return fallback
 
 
-def extract_text_for_index(path: Path) -> tuple[str, str]:
+def _extract_docx_xml_fallback(path: Path) -> str:
+    """Zero-dependency fallback to read paragraphs from a .docx ZIP XML."""
+    with zipfile.ZipFile(path) as zf:
+        if "word/document.xml" not in zf.namelist():
+            return ""
+        root = ET.fromstring(zf.read("word/document.xml"))
+    texts = [el.text for el in root.iter() if el.tag.endswith("}t") and el.text]
+    return "\n".join(texts)
+
+
+def _extract_legacy_doc_strings(path: Path) -> str:
+    """Best-effort ASCII/UTF-16 readable text extraction for legacy binary .doc files."""
+    raw = path.read_bytes()[:524288]
+    ascii_runs = re.findall(rb"[\x20-\x7e]{5,}", raw)
+    decoded = " ".join(r.decode("ascii", errors="ignore") for r in ascii_runs)
+    return re.sub(r"\s+", " ", decoded).strip()
+
+
+def extract_document_text(path: Path) -> tuple[str, str]:
     """Extract compact searchable text & file_type without loading huge payloads into RAM."""
     ext = path.suffix.lower()
     if ext in TEXT_EXTS:
-        # Cap indexed preview to 128 KB per file for bounded memory
         raw = path.read_text(encoding="utf-8", errors="replace")[:131072]
         ftype = "daily_log" if path.parent.name == "daily_logs" else "markdown"
         return raw, ftype
 
     if ext == ".pdf":
         try:
-            import fitz  # PyMuPDF (lazy import)
+            import pymupdf
 
-            doc = fitz.open(str(path))
+            doc = pymupdf.open(str(path))
             pages_text: list[str] = []
-            for idx in range(min(len(doc), 15)):
+            for idx in range(min(len(doc), 25)):
                 pages_text.append(doc[idx].get_text("text"))
             doc.close()
-            return "\n".join(pages_text)[:131072], "pdf"
+            text = "\n".join(pages_text)[:131072]
+            return text or f"[PDF with no selectable text: {path.name}]", "pdf"
         except Exception as exc:
             return f"[PDF metadata only: {path.name}; error={exc}]", "pdf"
 
-    if ext in IMAGE_EXTS:
-        return f"Image file: {path.name}", "image"
+    if ext in OFFICE_EXTS:
+        ftype = "doc" if ext in (".doc", ".docx", ".odt", ".rtf") else ext.lstrip(".")
+        if ext == ".docx":
+            try:
+                content = _extract_docx_xml_fallback(path)
+                if content:
+                    return content[:131072], ftype
+            except Exception:
+                pass
+        try:
+            from markitdown import MarkItDown
 
-    return f"Binary/other file: {path.name}", "note"
+            md = MarkItDown()
+            res = md.convert(str(path))
+            content = (getattr(res, "text_content", None) or "").strip()
+            if content:
+                return content[:131072], ftype
+        except Exception:
+            pass
+
+        if ext == ".doc":
+            content = _extract_legacy_doc_strings(path)
+            if content:
+                return content[:131072], ftype
+        return f"[Document metadata only: {path.name}]", ftype
+
+    if ext in IMAGE_EXTS:
+        try:
+            import numpy as np
+            from PIL import Image
+            from rapidocr_onnxruntime import RapidOCR
+
+            img = Image.open(path).convert("RGB")
+            if img.width > 1280:
+                ratio = 1280 / float(img.width)
+                img = img.resize((1280, max(1, int(round(img.height * ratio)))), Image.Resampling.LANCZOS)
+            ocr = RapidOCR()
+            result, _ = ocr(np.array(img))
+            lines = [item[1] for item in result] if result else []
+            ocr_text = "\n".join(lines).strip()
+            return (f"Image OCR ({path.name}):\n{ocr_text}" if ocr_text else f"Image file: {path.name}")[:131072], "image"
+        except Exception:
+            return f"Image file: {path.name}", "image"
+
+    return f"Attachment file: {path.name}", "attachment"
+
+
+# Backwards-compatible alias
+extract_text_for_index = extract_document_text
 
 
 def index_vault(vault_root: Path, db: VaultDB, default_persona: str = "default") -> dict[str, int]:
@@ -86,7 +155,7 @@ def index_vault(vault_root: Path, db: VaultDB, default_persona: str = "default")
             if db.get_file_hash(str_path) == digest:
                 stats["skipped"] += 1
                 continue
-            content, ftype = extract_text_for_index(file_path)
+            content, ftype = extract_document_text(file_path)
             summary = summarize_text(content, file_path.name)
             doc_date = extract_doc_date(file_path)
             tags = f"{ftype} {file_path.parent.name}"

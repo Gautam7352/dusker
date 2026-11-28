@@ -20,7 +20,7 @@
       padding: 14px 22px; border-bottom: 1px solid var(--border); background: #0b1120;
     }
     header h1 { margin: 0; font-size: 1.15rem; letter-spacing: 0.3px; }
-    .tabs { display: flex; gap: 8px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
     .tab-btn {
       background: var(--panel); color: var(--text); border: 1px solid var(--border);
       padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 0.9rem;
@@ -57,8 +57,18 @@
     li { margin-bottom: 4px; font-size: 0.9rem; }
     .hidden { display: none; }
     pre {
-      background: #0b1120; padding: 10px; border-radius: 6px; overflow-x: auto;
-      font-size: 0.82rem; white-space: pre-wrap;
+      background: #0b1120; padding: 12px; border-radius: 6px; overflow-x: auto;
+      font-size: 0.84rem; white-space: pre-wrap; border: 1px solid var(--border);
+    }
+    .dropzone {
+      border: 2px dashed var(--border); border-radius: 10px; padding: 20px;
+      text-align: center; background: #0f172a; cursor: pointer; transition: border-color .15s;
+    }
+    .dropzone.dragover { border-color: var(--accent); background: rgba(56,189,248,0.06); }
+    .chip {
+      display: inline-block; background: #0f172a; border: 1px solid var(--border);
+      border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; color: var(--accent);
+      cursor: pointer; margin: 4px 4px 0 0;
     }
   </style>
 </head>
@@ -70,7 +80,7 @@
     </div>
     <div class="tabs">
       <button class="tab-btn active" onclick="showTab('health', this)">Health &amp; Controls</button>
-      <button class="tab-btn" onclick="showTab('worklog', this)">Today &amp; Search</button>
+      <button class="tab-btn" onclick="showTab('worklog', this)">Ask &amp; Proof of Work</button>
       <button class="tab-btn" onclick="showTab('facts', this)">Facts</button>
       <button class="tab-btn" onclick="showTab('settings', this)">Settings</button>
     </div>
@@ -98,16 +108,55 @@
       <div class="grid" id="health-cards">Loading health...</div>
     </section>
 
-    <!-- WORKLOG & SEARCH TAB -->
+    <!-- ASK & PROOF OF WORK TAB -->
     <section id="tab-worklog" class="hidden">
       <div class="card">
-        <h2>Ask / Search Vault</h2>
+        <h2>Ask Questions About Your Work &amp; Uploaded Proof of Work</h2>
         <div class="row">
-          <input id="ask-input" placeholder="Ask about past work or search FTS5 vault..." style="flex:1;" />
+          <input id="ask-input" placeholder="Ask anything across daily logs, PDFs, Word docs, screenshots, and facts..." style="flex:1;"
+                 onkeydown="if (event.key === 'Enter') askAgent();" />
           <button class="btn secondary" onclick="searchVault()">FTS5 Search</button>
-          <button class="btn" onclick="askAgent()">Ask Agent</button>
+          <button class="btn" onclick="askAgent()">Ask Dusker</button>
         </div>
+        <div style="margin-top:6px;">
+          <span class="muted">Examples:</span>
+          <span class="chip" onclick="quickAsk('Summarize my proof of work uploaded today')">Summarize uploaded proof of work</span>
+          <span class="chip" onclick="quickAsk('What work did I complete recently?')">Recent completed work</span>
+          <span class="chip" onclick="quickAsk('What blockers or planned tasks remain?')">Blockers &amp; planned tasks</span>
+        </div>
+        <div id="ask-meta" class="muted" style="margin-top:8px;"></div>
         <pre id="ask-output" class="hidden"></pre>
+      </div>
+
+      <div class="card">
+        <h2>Dump Proof-of-Work Files (PDF, DOC/DOCX, PPTX, XLSX, Images, Markdown, TXT)</h2>
+        <div id="dropzone" class="dropzone" onclick="document.getElementById('pow-files').click()">
+          <strong>Drop files here or click to select</strong>
+          <div class="muted">Files are saved to <code>~/Worklog_Vault/inbox/YYYY-MM-DD/</code> and indexed immediately into SQLite FTS5.</div>
+          <input id="pow-files" type="file" multiple class="hidden"
+                 accept=".pdf,.doc,.docx,.pptx,.xlsx,.md,.txt,.csv,.json,.png,.jpg,.jpeg,.webp,.html,.log"
+                 onchange="handleFilesSelected(this.files)" />
+        </div>
+        <div class="grid" style="margin-top:10px;">
+          <label>Optional Note / Context<input id="pow-note" placeholder="e.g., Sprint 12 API architecture signoff" /></label>
+          <label>Optional Tags<input id="pow-tags" placeholder="e.g., backend auth sprint12" /></label>
+          <label>Log To Daily Section
+            <select id="pow-section">
+              <option value="Done">Done</option>
+              <option value="Notes" selected>Notes</option>
+              <option value="Planned">Planned</option>
+            </select>
+          </label>
+        </div>
+        <div id="upload-status" class="muted"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content: space-between;">
+          <h2>Indexed Proof-of-Work Inbox</h2>
+          <button class="btn secondary" onclick="loadInbox()">Refresh Inbox</button>
+        </div>
+        <ul id="inbox-list"><li class="muted">Loading inbox...</li></ul>
       </div>
 
       <div class="card">
@@ -168,7 +217,8 @@
       document.getElementById('tab-' + name).classList.remove('hidden');
       if (btn) btn.classList.add('active');
       if (name === 'health') loadHealth();
-      if (name === 'worklog' || name === 'facts') loadOverview();
+      if (name === 'worklog') { loadOverview(); loadInbox(); }
+      if (name === 'facts') loadOverview();
       if (name === 'settings') loadSettings();
     }
 
@@ -234,22 +284,93 @@
       const secEl = document.getElementById('worklog-sections');
       secEl.innerHTML = Object.entries(data.sections || {}).map(([name, lines]) => `
         <div class="card">
-          <h3>${name}</h3>
+          <h3>${escapeHtml(name)}</h3>
           <ul>${(lines || []).map(l => `<li>${escapeHtml(l)}</li>`).join('') || '<li class="muted">(none)</li>'}</ul>
         </div>
       `).join('');
 
       const factsEl = document.getElementById('facts-list');
       factsEl.innerHTML = (data.facts || []).map(f =>
-        `<li><code>#${f.id}</code> ${escapeHtml(f.fact_text)} <span class="muted">(${f.created_at})</span></li>`
+        `<li><code>#${f.id}</code> ${escapeHtml(f.fact_text)} <span class="muted">(${escapeHtml(f.created_at)})</span></li>`
       ).join('') || '<li class="muted">No active facts yet.</li>';
 
       if (data.search) {
         const out = document.getElementById('ask-output');
         out.classList.remove('hidden');
+        document.getElementById('ask-meta').textContent = `FTS5 search returned ${data.search.files.length} file(s) and ${data.search.facts.length} fact(s).`;
         out.textContent = JSON.stringify(data.search, null, 2);
       }
     }
+
+    async function loadInbox() {
+      const res = await fetch('/api/inbox');
+      const data = await res.json();
+      const el = document.getElementById('inbox-list');
+      if (!data.files || !data.files.length) {
+        el.innerHTML = '<li class="muted">No proof-of-work files uploaded to inbox yet.</li>';
+        return;
+      }
+      el.innerHTML = data.files.map(f =>
+        `<li><code>${escapeHtml(f.file_type)}</code> <b>${escapeHtml(f.name)}</b> (${escapeHtml(f.doc_date || 'undated')}) &mdash; ${escapeHtml(f.summary)}</li>`
+      ).join('');
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || '');
+          const idx = result.indexOf(',');
+          resolve(idx >= 0 ? result.slice(idx + 1) : result);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleFilesSelected(fileList) {
+      if (!fileList || !fileList.length) return;
+      const status = document.getElementById('upload-status');
+      const note = document.getElementById('pow-note').value.trim();
+      const tags = document.getElementById('pow-tags').value.trim();
+      const log_section = document.getElementById('pow-section').value;
+
+      const results = [];
+      for (const file of fileList) {
+        status.textContent = `Uploading & indexing ${file.name}...`;
+        const content_base64 = await fileToBase64(file);
+        const res = await fetch('/api/inbox/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: file.name,
+            content_base64,
+            note,
+            tags,
+            log_to_daily: true,
+            log_section
+          })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          results.push(`Uploaded ${data.name} (${data.file_type}, ${data.indexed_chars} chars indexed)`);
+        } else {
+          results.push(`Failed ${file.name}: ${data.error}`);
+        }
+      }
+      status.textContent = results.join(' | ');
+      document.getElementById('pow-files').value = '';
+      await Promise.all([loadInbox(), loadOverview(), loadHealth()]);
+    }
+
+    const dz = document.getElementById('dropzone');
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', e => {
+      e.preventDefault();
+      dz.classList.remove('dragover');
+      handleFilesSelected(e.dataTransfer.files);
+    });
 
     async function runAction(action, extra = {}) {
       const res = await fetch('/api/actions', {
@@ -258,8 +379,10 @@
         body: JSON.stringify({ action, ...extra })
       });
       const data = await res.json();
-      document.getElementById('action-msg').textContent = `${action}: ${JSON.stringify(data)}`;
-      await loadHealth();
+      if (action !== 'ask') {
+        document.getElementById('action-msg').textContent = `${action}: ${JSON.stringify(data)}`;
+        await loadHealth();
+      }
       return data;
     }
 
@@ -290,13 +413,21 @@
       if (q) await loadOverview(q);
     }
 
+    function quickAsk(prompt) {
+      document.getElementById('ask-input').value = prompt;
+      askAgent();
+    }
+
     async function askAgent() {
       const query = document.getElementById('ask-input').value.trim();
       if (!query) return;
       const out = document.getElementById('ask-output');
+      const meta = document.getElementById('ask-meta');
       out.classList.remove('hidden');
+      meta.textContent = 'Querying vault and agent...';
       out.textContent = 'Thinking...';
       const data = await runAction('ask', { query });
+      meta.textContent = `Mode: ${data.offline ? 'Offline Vault Retrieval' : 'Local LLM'} | Tools: ${(data.tools_used || []).join(', ')}`;
       out.textContent = data.answer || JSON.stringify(data, null, 2);
     }
 

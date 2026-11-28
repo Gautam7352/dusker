@@ -6,9 +6,62 @@ from typing import Any
 
 from dusker.config import DuskerConfig
 from dusker.llm.client import LLMOfflineError, LocalLLMClient
+from dusker.tools.file_tools import read_file_section
 from dusker.tools.registry import TOOL_SCHEMAS, ToolExecutor
 from dusker.vault.db import VaultDB
 from dusker.vault.router import load_persona_prompt
+
+
+def _format_offline_answer(
+    cfg: DuskerConfig,
+    db: VaultDB,
+    user_prompt: str,
+    persona: str,
+    exc: Exception,
+) -> dict[str, Any]:
+    """Stage 2 + Stage 3 local synthesis when the LLM server is offline."""
+    import json
+
+    files = db.search_files(query=user_prompt, persona=persona, limit=5)
+    facts = db.search_facts(query=user_prompt, persona=persona, active_only=True, limit=5)
+
+    lines = [
+        f"Local LLM is currently offline ({cfg.llm.model} at {cfg.llm.base_url}).",
+        "Here is the most relevant evidence retrieved directly from your vault:",
+        "",
+    ]
+    sources: list[dict[str, Any]] = []
+    if facts:
+        lines.append("Matching Facts:")
+        for fa in facts:
+            lines.append(f"- #{fa['id']}: {fa['fact_text']}")
+        lines.append("")
+
+    if files:
+        lines.append("Matching Proof-of-Work & Worklog Files:")
+        for f in files:
+            lines.append(f"- {f['path']} ({f.get('file_type')}, {f.get('doc_date') or 'undated'}): {f['summary']}")
+            snippet_data = read_file_section(cfg.vault.resolved_path, f["path"], 1, 15)
+            excerpt = ""
+            if "content" in snippet_data and snippet_data["content"]:
+                excerpt = snippet_data["content"][:500]
+            elif "pages" in snippet_data and snippet_data["pages"]:
+                excerpt = snippet_data["pages"][0].get("text", "")[:500]
+            if excerpt:
+                lines.append(f"  Excerpt: {excerpt.replace(chr(10), ' ')[:320]}")
+            sources.append({"path": f["path"], "summary": f["summary"], "doc_date": f.get("doc_date")})
+    else:
+        lines.append("No matching files or facts found for that query yet.")
+
+    return {
+        "ok": True,
+        "offline": True,
+        "answer": "\n".join(lines).strip(),
+        "sources": sources,
+        "facts": facts,
+        "tools_used": ["search_vault(fallback)", "read_file_section(fallback)"],
+        "raw_error": str(exc),
+    }
 
 
 def run_agent_turn(
@@ -73,14 +126,4 @@ def run_agent_turn(
             "tools_used": tool_trace,
         }
     except LLMOfflineError as exc:
-        # Graceful offline fallback using Stage 2 FTS5 search directly
-        fallback = tools.execute("search_vault", {"query": user_prompt, "persona": active_persona, "limit": 5})
-        return {
-            "ok": True,
-            "offline": True,
-            "answer": (
-                f"[Local LLM offline: {exc}]\n"
-                f"Direct vault search results:\n{fallback}"
-            ),
-            "tools_used": ["search_vault(fallback)"],
-        }
+        return _format_offline_answer(cfg, db, user_prompt, active_persona, exc)

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import platform
+import re
 import subprocess
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -21,7 +23,7 @@ from dusker.config import DuskerConfig, find_config_path, load_config, save_conf
 from dusker.llm.loop import run_agent_turn
 from dusker.tools.vault_tools import search_vault_tool, upsert_fact_tool
 from dusker.vault.db import VaultDB, utc_now_iso
-from dusker.vault.indexer import index_vault
+from dusker.vault.indexer import extract_doc_date, extract_document_text, index_vault, sha256_file, summarize_text
 from dusker.vault.markdown import daily_log_path, parse_daily_log, update_daily_log_section
 
 
@@ -176,6 +178,81 @@ def make_handler(config_path: Path | None) -> type[BaseHTTPRequestHandler]:
                 self._send_json(collect_health_payload(cfg, db))
                 return
 
+            if path == "/api/inbox/upload":
+                try:
+                    raw_name = str(body.get("filename") or "").strip()
+                    b64 = str(body.get("content_base64") or "").strip()
+                    if not raw_name or not b64:
+                        self._send_json({"ok": False, "error": "filename and content_base64 are required"}, status=400)
+                        return
+
+                    safe_name = re.sub(r"[^A-Za-z0-9._\- ]+", "_", Path(raw_name).name).strip(" .") or "upload.bin"
+                    payload_bytes = base64.b64decode(b64, validate=True)
+                    if len(payload_bytes) > 25 * 1024 * 1024:
+                        self._send_json({"ok": False, "error": "File exceeds 25 MB limit"}, status=413)
+                        return
+
+                    persona = str(body.get("persona") or cfg.vault.default_persona)
+                    today_str = str(body.get("doc_date") or date.today().isoformat())
+                    target_dir = cfg.vault.inbox_dir / today_str
+                    target_dir.mkdir(parents=True, exist_ok=True)
+                    dest = target_dir / safe_name
+                    stem, suffix = dest.stem, dest.suffix
+                    counter = 1
+                    while dest.exists():
+                        dest = target_dir / f"{stem}_{counter}{suffix}"
+                        counter += 1
+
+                    dest.write_bytes(payload_bytes)
+                    content, ftype = extract_document_text(dest)
+                    user_note = str(body.get("note") or "").strip()
+                    if user_note:
+                        content = f"Note: {user_note}\n\n{content}"[:131072]
+
+                    summary = summarize_text(user_note or content, dest.name)
+                    extra_tags = str(body.get("tags") or "").strip()
+                    tags = " ".join(part for part in (ftype, "inbox", "proof_of_work", extra_tags) if part)
+                    doc_date = extract_doc_date(dest) or today_str
+                    digest = sha256_file(dest)
+
+                    file_id = db.upsert_file(
+                        path=str(dest.resolve()),
+                        persona=persona,
+                        doc_date=doc_date,
+                        file_type=ftype,
+                        summary=summary,
+                        tags=tags,
+                        content_hash=digest,
+                        indexed_content=content,
+                    )
+
+                    if body.get("log_to_daily", True):
+                        section = str(body.get("log_section") or "Notes")
+                        note_suffix = f" — {user_note}" if user_note else ""
+                        update_daily_log_section(
+                            cfg.vault.daily_logs_dir,
+                            section,
+                            [f"Proof of work dumped: `{dest.name}` ({ftype}){note_suffix}"],
+                            log_date=today_str,
+                        )
+                        db.set_state("last_user_update_at", utc_now_iso())
+
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "file_id": file_id,
+                            "name": dest.name,
+                            "path": str(dest.resolve()),
+                            "file_type": ftype,
+                            "doc_date": doc_date,
+                            "summary": summary,
+                            "indexed_chars": len(content),
+                        }
+                    )
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, status=400)
+                return
+
             if path == "/api/settings":
                 resolved_cfg_path = find_config_path(config_path)
                 self._send_json(
@@ -208,6 +285,26 @@ def make_handler(config_path: Path | None) -> type[BaseHTTPRequestHandler]:
                 )
                 return
 
+            if path == "/api/inbox":
+                inbox_prefix = str(cfg.vault.inbox_dir.resolve())
+                with db.connect() as conn:
+                    rows = conn.execute(
+                        """
+                        SELECT id, path, persona, doc_date, file_type, summary, tags, updated_at
+                        FROM files
+                        WHERE path LIKE ?
+                        ORDER BY updated_at DESC, id DESC
+                        LIMIT 100
+                        """,
+                        (f"{inbox_prefix}%",),
+                    ).fetchall()
+                items = [
+                    {**dict(r), "name": Path(r["path"]).name}
+                    for r in rows
+                ]
+                self._send_json({"inbox_dir": inbox_prefix, "files": items})
+                return
+
             self._send_json({"error": "Not found"}, status=404)
 
         def do_POST(self) -> None:  # noqa: N802
@@ -219,6 +316,81 @@ def make_handler(config_path: Path | None) -> type[BaseHTTPRequestHandler]:
                 body = self._read_json_body()
             except Exception as exc:
                 self._send_json({"error": f"Invalid JSON: {exc}"}, status=400)
+                return
+
+            if path == "/api/inbox/upload":
+                try:
+                    raw_name = str(body.get("filename") or "").strip()
+                    b64 = str(body.get("content_base64") or "").strip()
+                    if not raw_name or not b64:
+                        self._send_json({"ok": False, "error": "filename and content_base64 are required"}, status=400)
+                        return
+
+                    safe_name = re.sub(r"[^A-Za-z0-9._\- ]+", "_", Path(raw_name).name).strip(" .") or "upload.bin"
+                    payload_bytes = base64.b64decode(b64, validate=True)
+                    if len(payload_bytes) > 25 * 1024 * 1024:
+                        self._send_json({"ok": False, "error": "File exceeds 25 MB limit"}, status=413)
+                        return
+
+                    persona = str(body.get("persona") or cfg.vault.default_persona)
+                    today_str = str(body.get("doc_date") or date.today().isoformat())
+                    target_dir = cfg.vault.inbox_dir / today_str
+                    target_dir.mkdir(parents=True, exist_ok=True)
+                    dest = target_dir / safe_name
+                    stem, suffix = dest.stem, dest.suffix
+                    counter = 1
+                    while dest.exists():
+                        dest = target_dir / f"{stem}_{counter}{suffix}"
+                        counter += 1
+
+                    dest.write_bytes(payload_bytes)
+                    content, ftype = extract_document_text(dest)
+                    user_note = str(body.get("note") or "").strip()
+                    if user_note:
+                        content = f"Note: {user_note}\n\n{content}"[:131072]
+
+                    summary = summarize_text(user_note or content, dest.name)
+                    extra_tags = str(body.get("tags") or "").strip()
+                    tags = " ".join(part for part in (ftype, "inbox", "proof_of_work", extra_tags) if part)
+                    doc_date = extract_doc_date(dest) or today_str
+                    digest = sha256_file(dest)
+
+                    file_id = db.upsert_file(
+                        path=str(dest.resolve()),
+                        persona=persona,
+                        doc_date=doc_date,
+                        file_type=ftype,
+                        summary=summary,
+                        tags=tags,
+                        content_hash=digest,
+                        indexed_content=content,
+                    )
+
+                    if body.get("log_to_daily", True):
+                        section = str(body.get("log_section") or "Notes")
+                        note_suffix = f" — {user_note}" if user_note else ""
+                        update_daily_log_section(
+                            cfg.vault.daily_logs_dir,
+                            section,
+                            [f"Proof of work dumped: `{dest.name}` ({ftype}){note_suffix}"],
+                            log_date=today_str,
+                        )
+                        db.set_state("last_user_update_at", utc_now_iso())
+
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "file_id": file_id,
+                            "name": dest.name,
+                            "path": str(dest.resolve()),
+                            "file_type": ftype,
+                            "doc_date": doc_date,
+                            "summary": summary,
+                            "indexed_chars": len(content),
+                        }
+                    )
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, status=400)
                 return
 
             if path == "/api/settings":
