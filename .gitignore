@@ -46,6 +46,7 @@ Worklog_Vault/
 *.ogg
 *.flac
 capture_*.png
+logs/
 *.log
 
 # OS & IDE metadata
