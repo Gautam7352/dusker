@@ -37,10 +37,10 @@ def collect_activitywatch(
 
     Gracefully returns (False, []) when ActivityWatch is offline or unreachable.
     """
-    url = base_url.rstrip("/")
+    url = base_url.rstrip("/").replace("://localhost:", "://127.0.0.1:")
     params = {"start": start.isoformat(), "end": end.isoformat()}
     try:
-        with httpx.Client(timeout=2.5, transport=transport) as client:
+        with httpx.Client(timeout=httpx.Timeout(1.5, connect=0.6), transport=transport, trust_env=False) as client:
             resp = client.get(f"{url}/buckets")
             resp.raise_for_status()
             buckets: dict[str, Any] = resp.json()

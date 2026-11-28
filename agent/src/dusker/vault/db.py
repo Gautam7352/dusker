@@ -124,6 +124,20 @@ CREATE TABLE IF NOT EXISTS agent_state (
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL DEFAULT 'default',
+    persona TEXT NOT NULL DEFAULT 'default',
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    sources_json TEXT NOT NULL DEFAULT '[]',
+    tools_json TEXT NOT NULL DEFAULT '[]',
+    offline INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_session ON chat_messages(session_id, id);
 """
 
 
@@ -386,3 +400,64 @@ class VaultDB:
         sql += " ORDER BY started_at ASC"
         with self.connect() as conn:
             return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+    def get_recent_work_sessions(
+        self,
+        persona: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM work_sessions"
+        params: list[Any] = []
+        if persona:
+            sql += " WHERE persona = ?"
+            params.append(persona)
+        sql += " ORDER BY session_date DESC, started_at DESC LIMIT ?"
+        params.append(limit)
+        with self.connect() as conn:
+            return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+    # --- Chat History ---
+    def add_chat_message(
+        self,
+        session_id: str,
+        persona: str,
+        role: str,
+        content: str,
+        sources_json: str = "[]",
+        tools_json: str = "[]",
+        offline: bool = False,
+    ) -> int:
+        now = utc_now_iso()
+        with self.connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO chat_messages(session_id, persona, role, content, sources_json, tools_json, offline, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (session_id, persona, role, content, sources_json, tools_json, 1 if offline else 0, now),
+            )
+            return int(cur.lastrowid)
+
+    def get_chat_messages(self, session_id: str = "default", limit: int = 40) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, session_id, persona, role, content, sources_json, tools_json, offline, created_at
+                FROM chat_messages
+                WHERE session_id = ?
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (session_id, limit),
+            ).fetchall()
+        return [dict(r) for r in reversed(rows)]
+
+    def clear_chat_messages(self, session_id: str = "default") -> int:
+        with self.connect() as conn:
+            cur = conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (session_id,))
+            return int(cur.rowcount)
+
+    def delete_file_record(self, path: str) -> int:
+        with self.connect() as conn:
+            cur = conn.execute("DELETE FROM files WHERE path = ?", (path,))
+            return int(cur.rowcount)

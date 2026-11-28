@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -11,6 +12,19 @@ from dusker.config import LLMConfig
 
 class LLMOfflineError(RuntimeError):
     """Raised when the local LLM endpoint is unreachable."""
+
+
+class LLMModelError(RuntimeError):
+    """Raised when the endpoint rejects a model/request (e.g. model not pulled or tools unsupported)."""
+
+    def __init__(self, message: str, status_code: int = 0) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def is_local_url(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return host in ("localhost", "127.0.0.1", "::1")
 
 
 class LocalLLMClient:
@@ -22,10 +36,15 @@ class LocalLLMClient:
         self,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
+        model_override: str | None = None,
     ) -> dict[str, Any]:
-        url = f"{self.cfg.base_url.rstrip('/')}/chat/completions"
+        raw_base = self.cfg.base_url.rstrip("/")
+        if is_local_url(raw_base):
+            raw_base = raw_base.replace("://localhost:", "://127.0.0.1:")
+        url = f"{raw_base}/chat/completions"
+
         payload: dict[str, Any] = {
-            "model": self.cfg.model,
+            "model": model_override or self.cfg.model,
             "messages": messages,
             "temperature": self.cfg.temperature,
         }
@@ -33,7 +52,6 @@ class LocalLLMClient:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
 
-        # Pass explicit ctx/thread constraints for Ollama / llama.cpp
         if self.cfg.provider.lower() == "ollama":
             payload["options"] = {
                 "num_ctx": self.cfg.num_ctx,
@@ -44,10 +62,21 @@ class LocalLLMClient:
             "Authorization": f"Bearer {self.cfg.api_key}",
             "Content-Type": "application/json",
         }
+        trust_env = not is_local_url(url)
         try:
-            with httpx.Client(timeout=self.cfg.timeout_seconds, transport=self.transport) as client:
+            with httpx.Client(
+                timeout=self.cfg.timeout_seconds,
+                transport=self.transport,
+                trust_env=trust_env,
+            ) as client:
                 resp = client.post(url, json=payload, headers=headers)
-                resp.raise_for_status()
+                if resp.status_code >= 400:
+                    raise LLMModelError(
+                        f"LLM HTTP {resp.status_code} from {url}: {resp.text[:300]}",
+                        status_code=resp.status_code,
+                    )
                 return resp.json()
+        except LLMModelError:
+            raise
         except httpx.HTTPError as exc:
             raise LLMOfflineError(f"Local LLM endpoint unavailable at {url}: {exc}") from exc

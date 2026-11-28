@@ -3,143 +3,216 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Dusker — Worklog Agent Dashboard</title>
+  <title>Dusker — Personal Worklog & Career Assistant</title>
   <style>
     :root {
-      --bg: #0f172a; --panel: #1e293b; --border: #334155;
-      --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+      --bg: #0b1120; --panel: #151e32; --panel2: #0f172a; --border: #2b3954;
+      --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; --accent2: #0284c7;
       --ok: #22c55e; --warn: #f59e0b; --err: #ef4444;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg); color: var(--text); line-height: 1.45;
+      background: var(--bg); color: var(--text); line-height: 1.48;
     }
     header {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      padding: 14px 22px; border-bottom: 1px solid var(--border); background: #0b1120;
+      position: sticky; top: 0; z-index: 10;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 12px 22px; border-bottom: 1px solid var(--border); background: rgba(11,17,32,0.95);
+      backdrop-filter: blur(8px);
     }
-    header h1 { margin: 0; font-size: 1.15rem; letter-spacing: 0.3px; }
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .brand h1 { margin: 0; font-size: 1.12rem; display: flex; align-items: center; gap: 8px; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
     .tab-btn {
       background: var(--panel); color: var(--text); border: 1px solid var(--border);
-      padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 0.9rem;
+      padding: 7px 14px; border-radius: 8px; cursor: pointer; font-size: 0.88rem; font-weight: 500;
     }
-    .tab-btn.active { border-color: var(--accent); color: var(--accent); }
-    main { max-width: 1120px; margin: 20px auto; padding: 0 18px; }
+    .tab-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,0.08); }
+    main { max-width: 1160px; margin: 18px auto 40px; padding: 0 18px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
     .card {
       background: var(--panel); border: 1px solid var(--border);
-      border-radius: 10px; padding: 14px 16px; margin-bottom: 14px;
+      border-radius: 12px; padding: 15px 18px; margin-bottom: 14px;
     }
     .card h2, .card h3 { margin: 0 0 10px; font-size: 0.98rem; color: #f8fafc; }
+    .metric { font-size: 1.55rem; font-weight: 700; color: #f8fafc; }
     .badge {
-      display: inline-block; padding: 2px 8px; border-radius: 999px;
-      font-size: 0.75rem; font-weight: 600;
+      display: inline-block; padding: 2px 9px; border-radius: 999px;
+      font-size: 0.74rem; font-weight: 600;
     }
-    .ok { background: rgba(34,197,94,0.15); color: var(--ok); }
-    .warn { background: rgba(245,158,11,0.15); color: var(--warn); }
-    .err { background: rgba(239,68,68,0.15); color: var(--err); }
-    .muted { color: var(--muted); font-size: 0.86rem; }
+    .ok { background: rgba(34,197,94,0.16); color: var(--ok); }
+    .warn { background: rgba(245,158,11,0.16); color: var(--warn); }
+    .err { background: rgba(239,68,68,0.16); color: var(--err); }
+    .muted { color: var(--muted); font-size: 0.85rem; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     button.btn {
-      background: #0284c7; color: #fff; border: none; border-radius: 6px;
-      padding: 7px 14px; cursor: pointer; font-size: 0.88rem;
+      background: var(--accent2); color: #fff; border: none; border-radius: 7px;
+      padding: 8px 14px; cursor: pointer; font-size: 0.86rem; font-weight: 500;
     }
-    button.btn.secondary { background: #334155; }
+    button.btn:hover { filter: brightness(1.08); }
+    button.btn.secondary { background: #293548; color: var(--text); }
     button.btn.danger { background: #b91c1c; }
+    button.btn.sm { padding: 4px 10px; font-size: 0.78rem; }
     input, select, textarea {
-      width: 100%; background: #0f172a; color: var(--text); border: 1px solid var(--border);
-      border-radius: 6px; padding: 7px 10px; font-size: 0.88rem; margin-top: 4px;
+      width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 8px 10px; font-size: 0.88rem; margin-top: 4px; font-family: inherit;
     }
     label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 10px; }
     ul { margin: 6px 0; padding-left: 18px; }
-    li { margin-bottom: 4px; font-size: 0.9rem; }
-    .hidden { display: none; }
+    li { margin-bottom: 5px; font-size: 0.9rem; }
+    .hidden { display: none !important; }
     pre {
-      background: #0b1120; padding: 12px; border-radius: 6px; overflow-x: auto;
+      background: var(--panel2); padding: 12px; border-radius: 8px; overflow-x: auto;
       font-size: 0.84rem; white-space: pre-wrap; border: 1px solid var(--border);
     }
     .dropzone {
-      border: 2px dashed var(--border); border-radius: 10px; padding: 20px;
-      text-align: center; background: #0f172a; cursor: pointer; transition: border-color .15s;
+      border: 2px dashed var(--border); border-radius: 10px; padding: 22px;
+      text-align: center; background: var(--panel2); cursor: pointer; transition: border-color .15s;
     }
     .dropzone.dragover { border-color: var(--accent); background: rgba(56,189,248,0.06); }
     .chip {
-      display: inline-block; background: #0f172a; border: 1px solid var(--border);
+      display: inline-block; background: var(--panel2); border: 1px solid var(--border);
       border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; color: var(--accent);
       cursor: pointer; margin: 4px 4px 0 0;
+    }
+    .chat-box {
+      height: 410px; overflow-y: auto; background: var(--panel2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .msg {
+      max-width: 85%; padding: 10px 13px; border-radius: 10px; font-size: 0.9rem; white-space: pre-wrap;
+    }
+    .msg.user { align-self: flex-end; background: #0c4a6e; border: 1px solid #0369a1; }
+    .msg.assistant { align-self: flex-start; background: #1e293b; border: 1px solid var(--border); }
+    .msg-meta { font-size: 0.74rem; color: var(--muted); margin-top: 5px; }
+    .resume-frame {
+      background: #ffffff; color: #111827; border-radius: 8px; padding: 16px;
+      max-height: 480px; overflow-y: auto; border: 1px solid var(--border);
+    }
+    .toast {
+      position: fixed; right: 18px; bottom: 18px; z-index: 50;
+      background: #0f172a; border: 1px solid var(--accent); color: var(--text);
+      padding: 10px 16px; border-radius: 8px; font-size: 0.86rem; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
     }
   </style>
 </head>
 <body>
   <header>
-    <div>
-      <h1>Dusker — Personal Worklog Agent</h1>
-      <span class="muted">Zero-Idle-RAM Local Assistant &bull; Windows &amp; macOS</span>
+    <div class="brand">
+      <h1>Dusker <span id="hdr-llm-pill" class="badge warn">Checking...</span> <span id="hdr-daemon-pill" class="badge warn">Daemon</span></h1>
+      <span class="muted">Zero-Idle-RAM Local Worklog, Chat &amp; Resume Studio</span>
     </div>
     <div class="tabs">
-      <button class="tab-btn active" onclick="showTab('health', this)">Health &amp; Controls</button>
-      <button class="tab-btn" onclick="showTab('worklog', this)">Ask &amp; Proof of Work</button>
-      <button class="tab-btn" onclick="showTab('facts', this)">Facts</button>
-      <button class="tab-btn" onclick="showTab('settings', this)">Settings</button>
+      <button class="tab-btn active" onclick="showTab('overview', this)">Overview &amp; Check-In</button>
+      <button class="tab-btn" onclick="showTab('chat', this)">Chat with Data</button>
+      <button class="tab-btn" onclick="showTab('pow', this)">Proof of Work</button>
+      <button class="tab-btn" onclick="showTab('resume', this)">Resume Studio</button>
+      <button class="tab-btn" onclick="showTab('settings', this)">Health &amp; Settings</button>
     </div>
   </header>
 
   <main>
-    <!-- HEALTH TAB -->
-    <section id="tab-health">
+    <!-- 1. OVERVIEW & CHECK-IN TAB -->
+    <section id="tab-overview">
+      <div id="setup-banner" class="card hidden"></div>
+
       <div class="card">
         <div class="row" style="justify-content: space-between;">
           <div>
             <h2>Master Controls</h2>
-            <span class="muted">Shortcuts: Hold <code>F9</code> 5s (Pause/Resume) &bull; Press <code>F9</code> 3&times; (Talk Mode)</span>
+            <span class="muted">Hold <code>F9</code> 5s: Master Pause &bull; Triple-press <code>F9</code>: Talk Mode (Sarvam Voice)</span>
           </div>
           <div class="row">
             <button id="btn-pause" class="btn secondary" onclick="runAction('pause_toggle')">Toggle Pause</button>
-            <button id="btn-talk" class="btn secondary" onclick="runAction('talk_toggle')">Toggle Talk Mode</button>
+            <button id="btn-talk" class="btn secondary" onclick="runAction('talk_toggle')">Toggle Talk</button>
             <button class="btn" onclick="runAction('collect')">Collect Now</button>
             <button class="btn secondary" onclick="runAction('index')">Re-Index Vault</button>
           </div>
         </div>
-        <div id="action-msg" class="muted" style="margin-top:8px;"></div>
       </div>
 
-      <div class="grid" id="health-cards">Loading health...</div>
+      <div class="grid" id="overview-metrics"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Interactive Check-In</h2>
+          <div class="row" style="margin-bottom:8px;">
+            <select id="chk-mode" style="width:180px;">
+              <option value="morning">Morning Plan</option>
+              <option value="interval" selected>Progress Check-In</option>
+              <option value="evening">Evening Standup</option>
+            </select>
+            <span class="muted">Logs directly to today's Markdown &amp; SQLite vault.</span>
+          </div>
+          <label>Completed (comma-separated)<input id="chk-done" placeholder="e.g., Built auth middleware, Fixed FTS5 search" /></label>
+          <label>Blockers / Context Switches<input id="chk-blockers" placeholder="Optional blockers..." /></label>
+          <label>Planned Next (comma-separated)<input id="chk-planned" placeholder="e.g., Write integration tests, Deploy staging" /></label>
+          <button class="btn" onclick="submitWebCheckin()">Save Check-In</button>
+        </div>
+
+        <div class="card">
+          <h2>Quick Vault Search</h2>
+          <div class="row">
+            <input id="quick-search-q" placeholder="Search commits, logs, proofs, facts..." style="flex:1;"
+                   onkeydown="if (event.key === 'Enter') runQuickSearch();" />
+            <button class="btn secondary" onclick="runQuickSearch()">Search</button>
+          </div>
+          <pre id="quick-search-out" class="hidden" style="margin-top:10px; max-height:240px;"></pre>
+        </div>
+      </div>
+
+      <div id="worklog-sections" class="grid"></div>
     </section>
 
-    <!-- ASK & PROOF OF WORK TAB -->
-    <section id="tab-worklog" class="hidden">
+    <!-- 2. CHAT WITH DATA TAB -->
+    <section id="tab-chat" class="hidden">
       <div class="card">
-        <h2>Ask Questions About Your Work &amp; Uploaded Proof of Work</h2>
-        <div class="row">
-          <input id="ask-input" placeholder="Ask anything across daily logs, PDFs, Word docs, screenshots, and facts..." style="flex:1;"
-                 onkeydown="if (event.key === 'Enter') askAgent();" />
-          <button class="btn secondary" onclick="searchVault()">FTS5 Search</button>
-          <button class="btn" onclick="askAgent()">Ask Dusker</button>
+        <div class="row" style="justify-content: space-between; margin-bottom:10px;">
+          <div>
+            <h2>Chat with Your Worklog, Git &amp; Proof-of-Work Files</h2>
+            <span class="muted">Multi-turn memory grounded in SQLite FTS5, active facts, and uploaded documents.</span>
+          </div>
+          <div class="row">
+            <select id="chat-session" style="width:160px;" onchange="loadChatHistory()">
+              <option value="default">Session: Default</option>
+              <option value="standup">Session: Standup</option>
+              <option value="career">Session: Career Q&amp;A</option>
+            </select>
+            <button class="btn secondary" onclick="clearChat()">Clear Chat</button>
+          </div>
         </div>
-        <div style="margin-top:6px;">
-          <span class="muted">Examples:</span>
-          <span class="chip" onclick="quickAsk('Summarize my proof of work uploaded today')">Summarize uploaded proof of work</span>
-          <span class="chip" onclick="quickAsk('What work did I complete recently?')">Recent completed work</span>
-          <span class="chip" onclick="quickAsk('What blockers or planned tasks remain?')">Blockers &amp; planned tasks</span>
-        </div>
-        <div id="ask-meta" class="muted" style="margin-top:8px;"></div>
-        <pre id="ask-output" class="hidden"></pre>
-      </div>
 
+        <div id="chat-box" class="chat-box"></div>
+
+        <div style="margin-top:8px;">
+          <span class="chip" onclick="sendPresetChat('Summarize everything I worked on today and my uploaded proofs of work.')">Summarize today</span>
+          <span class="chip" onclick="sendPresetChat('List my key engineering achievements and technical skills from my history.')">My top achievements</span>
+          <span class="chip" onclick="sendPresetChat('What unfinished planned items or blockers do I have?')">Pending &amp; blockers</span>
+        </div>
+
+        <div class="row" style="margin-top:10px;">
+          <input id="chat-input" placeholder="Ask a follow-up question about your work, PDFs, DOCX, or commits..." style="flex:1;"
+                 onkeydown="if (event.key === 'Enter') sendChat();" />
+          <button class="btn" onclick="sendChat()">Send</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. PROOF OF WORK TAB -->
+    <section id="tab-pow" class="hidden">
       <div class="card">
         <h2>Dump Proof-of-Work Files (PDF, DOC/DOCX, PPTX, XLSX, Images, Markdown, TXT)</h2>
         <div id="dropzone" class="dropzone" onclick="document.getElementById('pow-files').click()">
           <strong>Drop files here or click to select</strong>
-          <div class="muted">Files are saved to <code>~/Worklog_Vault/inbox/YYYY-MM-DD/</code> and indexed immediately into SQLite FTS5.</div>
+          <div class="muted">Stored in <code>~/Worklog_Vault/inbox/YYYY-MM-DD/</code> and indexed into SQLite FTS5 immediately.</div>
           <input id="pow-files" type="file" multiple class="hidden"
                  accept=".pdf,.doc,.docx,.pptx,.xlsx,.md,.txt,.csv,.json,.png,.jpg,.jpeg,.webp,.html,.log"
                  onchange="handleFilesSelected(this.files)" />
         </div>
         <div class="grid" style="margin-top:10px;">
-          <label>Optional Note / Context<input id="pow-note" placeholder="e.g., Sprint 12 API architecture signoff" /></label>
-          <label>Optional Tags<input id="pow-tags" placeholder="e.g., backend auth sprint12" /></label>
+          <label>Note / Context<input id="pow-note" placeholder="e.g., Production architecture review signoff" /></label>
+          <label>Tags<input id="pow-tags" placeholder="e.g., architecture aws release" /></label>
           <label>Log To Daily Section
             <select id="pow-section">
               <option value="Done">Done</option>
@@ -158,42 +231,86 @@
         </div>
         <ul id="inbox-list"><li class="muted">Loading inbox...</li></ul>
       </div>
+    </section>
 
-      <div class="card">
-        <h2>Quick Log Entry</h2>
-        <div class="row">
-          <select id="log-section" style="width:160px;">
-            <option value="Done">Done</option>
-            <option value="Planned">Planned</option>
-            <option value="Blockers">Blockers</option>
-            <option value="Notes">Notes</option>
-          </select>
-          <input id="log-text" placeholder="What did you complete or plan next?" style="flex:1;" />
-          <button class="btn" onclick="addLogEntry()">Add Entry</button>
+    <!-- 4. RESUME STUDIO TAB -->
+    <section id="tab-resume" class="hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h2>1. Candidate Profile</h2>
+          <div class="grid">
+            <label>Full Name<input id="r-name" placeholder="Jane Doe" /></label>
+            <label>Headline<input id="r-headline" placeholder="Staff Systems & AI Engineer" /></label>
+            <label>Email<input id="r-email" placeholder="jane@example.com" /></label>
+            <label>Phone<input id="r-phone" placeholder="+91 ..." /></label>
+            <label>Location<input id="r-location" placeholder="Bengaluru / Remote" /></label>
+            <label>Links (GitHub / LinkedIn)<input id="r-links" placeholder="github.com/you | linkedin.com/in/you" /></label>
+          </div>
+          <label>Education<input id="r-edu" placeholder="B.Tech in Computer Science..." /></label>
+          <label>Extra Core Skills (comma-separated)<input id="r-skills" placeholder="Python, Go, SQLite, FastAPI, Docker" /></label>
+          <button class="btn secondary" onclick="saveProfile()">Save Profile</button>
+        </div>
+
+        <div class="card">
+          <h2>2. Target Job Description</h2>
+          <label>Target Role Title<input id="r-role" placeholder="e.g., Senior Backend & AI Systems Engineer" /></label>
+          <label>Paste Job Description (or load from JD file below)
+            <textarea id="r-jd" rows="8" placeholder="Paste the job description here so Dusker can match your worklogs, Git commits, and proof-of-work documents..."></textarea>
+          </label>
+          <div class="row">
+            <input id="jd-file" type="file" accept=".txt,.md,.pdf,.docx" style="flex:1;" onchange="loadJdFile(this.files[0])" />
+            <button class="btn" onclick="generateResume()">Generate Tailored Resume</button>
+          </div>
+          <div id="resume-status" class="muted" style="margin-top:8px;"></div>
         </div>
       </div>
 
-      <div id="worklog-sections" class="grid"></div>
-    </section>
-
-    <!-- FACTS TAB -->
-    <section id="tab-facts" class="hidden">
-      <div class="card">
-        <h2>Add Long-Term Fact</h2>
-        <div class="row">
-          <input id="fact-text" placeholder="Concise atomic fact..." style="flex:1;" />
-          <input id="fact-supersedes" placeholder="Supersedes ID (optional)" style="width:180px;" />
-          <button class="btn" onclick="addFact()">Save Fact</button>
+      <div id="resume-result-card" class="card hidden">
+        <div class="row" style="justify-content: space-between; margin-bottom:10px;">
+          <div>
+            <h2>3. Tailored Resume Preview &amp; Download</h2>
+            <span id="ats-badge" class="badge ok">ATS Match: --%</span>
+            <span id="ats-keywords" class="muted" style="margin-left:8px;"></span>
+          </div>
+          <div class="row" id="resume-download-btns"></div>
         </div>
+        <div id="resume-preview" class="resume-frame"></div>
       </div>
+
       <div class="card">
-        <h2>Active Facts</h2>
-        <ul id="facts-list"></ul>
+        <div class="row" style="justify-content: space-between;">
+          <h3>Saved Resumes (<code>~/Worklog_Vault/resumes/</code>)</h3>
+          <button class="btn secondary sm" onclick="loadResumeList()">Refresh</button>
+        </div>
+        <ul id="resume-history"></ul>
       </div>
     </section>
 
-    <!-- SETTINGS TAB -->
+    <!-- 5. HEALTH & SETTINGS TAB -->
     <section id="tab-settings" class="hidden">
+      <div class="grid" id="health-cards">Loading health...</div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Facts &amp; Long-Term Memory</h2>
+          <div class="row" style="margin-bottom:8px;">
+            <input id="fact-text" placeholder="Concise atomic fact..." style="flex:1;" />
+            <input id="fact-supersedes" placeholder="Supersedes ID" style="width:130px;" />
+            <button class="btn" onclick="addFact()">Save</button>
+          </div>
+          <ul id="facts-list"></ul>
+        </div>
+
+        <div class="card">
+          <h2>Quick Diagnostics</h2>
+          <p class="muted">Test native OS priority notifications or switch to an already-pulled Ollama model.</p>
+          <div class="row">
+            <button class="btn secondary" onclick="runAction('test_notification')">Test Priority Notification</button>
+            <span id="model-switch-area"></span>
+          </div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
           <div>
@@ -203,23 +320,33 @@
           <button class="btn" onclick="saveSettings()">Save Settings</button>
         </div>
         <div class="grid" id="settings-form"></div>
-        <div id="settings-msg" class="muted" style="margin-top:8px;"></div>
       </div>
     </section>
   </main>
 
+  <div id="toast" class="toast hidden"></div>
+
   <script>
     let currentSettings = null;
+
+    function notifyToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+    }
 
     function showTab(name, btn) {
       for (const s of document.querySelectorAll('main > section')) s.classList.add('hidden');
       for (const b of document.querySelectorAll('.tab-btn')) b.classList.remove('active');
       document.getElementById('tab-' + name).classList.remove('hidden');
       if (btn) btn.classList.add('active');
-      if (name === 'health') loadHealth();
-      if (name === 'worklog') { loadOverview(); loadInbox(); }
-      if (name === 'facts') loadOverview();
-      if (name === 'settings') loadSettings();
+      if (name === 'overview') { loadHealth(); loadOverview(); }
+      if (name === 'chat') loadChatHistory();
+      if (name === 'pow') loadInbox();
+      if (name === 'resume') { loadProfile(); loadResumeList(); }
+      if (name === 'settings') { loadHealth(); loadOverview(); loadSettings(); }
     }
 
     function badge(ok, yesText = 'Online', noText = 'Offline') {
@@ -232,9 +359,51 @@
       const paused = h.state.tracking_paused;
       const talk = h.state.talk_mode_enabled;
 
+      const llmPill = document.getElementById('hdr-llm-pill');
+      llmPill.className = 'badge ' + (h.llm.online && h.llm.model_available ? 'ok' : (h.llm.online ? 'warn' : 'err'));
+      llmPill.textContent = h.llm.online
+        ? (h.llm.model_available ? `LLM: ${h.llm.model}` : `Model missing: ${h.llm.model}`)
+        : 'LLM: Offline';
+
+      const dPill = document.getElementById('hdr-daemon-pill');
+      dPill.className = 'badge ' + (h.daemon_running ? 'ok' : 'err');
+      dPill.textContent = h.daemon_running ? (paused ? 'Daemon: Paused' : 'Daemon: Active') : 'Daemon: Stopped';
+
       document.getElementById('btn-pause').textContent = paused ? 'Resume Tracking (Paused)' : 'Pause Tracking';
       document.getElementById('btn-pause').className = 'btn ' + (paused ? 'danger' : 'secondary');
       document.getElementById('btn-talk').textContent = talk ? 'Disable Talk Mode (On)' : 'Enable Talk Mode';
+
+      document.getElementById('overview-metrics').innerHTML = `
+        <div class="card"><div class="muted">Sessions Today</div><div class="metric">${h.vault.sessions_today}</div></div>
+        <div class="card"><div class="muted">Proof-of-Work Inbox</div><div class="metric">${h.vault.inbox_count}</div></div>
+        <div class="card"><div class="muted">Active Facts</div><div class="metric">${h.vault.active_facts}</div></div>
+        <div class="card"><div class="muted">Free RAM (${h.system.os})</div><div class="metric">${h.system.memory_available_gb} GB</div></div>
+      `;
+
+      // Onboarding / setup guidance banner
+      const tips = [];
+      if (!h.llm.online) tips.push('Start Ollama locally (`ollama serve`) for AI chat & resume tailoring.');
+      else if (!h.llm.model_available && (h.llm.available_models || []).length) {
+        const alt = h.llm.available_models[0];
+        tips.push(`Configured model <code>${escapeHtml(h.llm.model)}</code> is not pulled. <button class="btn sm" onclick="switchModel('${escapeAttr(alt)}')">Switch to ${escapeHtml(alt)}</button> or run <code>ollama pull ${escapeHtml(h.llm.model)}</code>.`);
+      }
+      if (!h.setup.has_watched_repos) tips.push('Add a local Git repo in Settings -> Collectors.');
+      if (!h.sarvam_voice.key_configured) tips.push(`Set <code>${escapeHtml(h.sarvam_voice.api_key_env)}</code> to enable Sarvam Voice (3&times; F9).`);
+
+      const banner = document.getElementById('setup-banner');
+      if (tips.length) {
+        banner.classList.remove('hidden');
+        banner.innerHTML = `<h3>Setup Checklist</h3><ul>${tips.map(t => `<li>${t}</li>`).join('')}</ul>`;
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      const switchArea = document.getElementById('model-switch-area');
+      if (switchArea) {
+        switchArea.innerHTML = (h.llm.available_models || []).map(m =>
+          `<button class="btn sm secondary" onclick="switchModel('${escapeAttr(m)}')">Use ${escapeHtml(m)}</button>`
+        ).join(' ');
+      }
 
       document.getElementById('health-cards').innerHTML = `
         <div class="card">
@@ -247,59 +416,122 @@
         <div class="card">
           <h3>Local LLM (${h.llm.provider})</h3>
           <div>${badge(h.llm.online)}</div>
-          <p class="muted">Model: <code>${h.llm.model}</code><br>
-          Pulled: <b>${h.llm.model_available}</b></p>
+          <p class="muted">Configured: <code>${escapeHtml(h.llm.model)}</code> (pulled: <b>${h.llm.model_available}</b>)<br>
+          Available: ${(h.llm.available_models || []).map(x => `<code>${escapeHtml(x)}</code>`).join(', ') || 'none'}</p>
         </div>
         <div class="card">
           <h3>ActivityWatch</h3>
           <div>${badge(h.activitywatch.online)}</div>
-          <p class="muted">${h.activitywatch.url}<br>Fallback to Git + file probe when offline.</p>
+          <p class="muted">${escapeHtml(h.activitywatch.url)}<br>Falls back to Git + file/process probe when offline.</p>
         </div>
         <div class="card">
           <h3>Sarvam Voice (${h.sarvam_voice.language_code})</h3>
           <div>${badge(h.sarvam_voice.key_configured, 'API Key Set', 'Key Missing')}</div>
-          <p class="muted">STT: <code>${h.sarvam_voice.stt_model}</code><br>
-          TTS: <code>${h.sarvam_voice.tts_model}</code><br>
-          Env: <code>${h.sarvam_voice.api_key_env}</code></p>
+          <p class="muted">STT: <code>${h.sarvam_voice.stt_model}</code> &bull; TTS: <code>${h.sarvam_voice.tts_model}</code></p>
         </div>
         <div class="card">
           <h3>SQLite Vault</h3>
-          <p class="muted">Files indexed: <b>${h.vault.files_count}</b><br>
-          Active facts: <b>${h.vault.active_facts}</b><br>
-          Sessions today: <b>${h.vault.sessions_today}</b><br>
-          DB size: <b>${h.vault.db_size_kb} KB</b></p>
-        </div>
-        <div class="card">
-          <h3>System Resources (${h.system.os})</h3>
-          <p class="muted">RAM Available: <b>${h.system.memory_available_gb} / ${h.system.memory_total_gb} GB</b> (${h.system.memory_percent}% used)</p>
+          <p class="muted">Indexed files: <b>${h.vault.files_count}</b> &bull; DB: <b>${h.vault.db_size_kb} KB</b></p>
         </div>
       `;
     }
 
-    async function loadOverview(query = '') {
-      const url = query ? `/api/overview?q=${encodeURIComponent(query)}` : '/api/overview';
-      const res = await fetch(url);
-      const data = await res.json();
+    async function switchModel(model) {
+      await runAction('switch_model', { model });
+      notifyToast(`Switched active LLM model to ${model}`);
+    }
 
-      const secEl = document.getElementById('worklog-sections');
-      secEl.innerHTML = Object.entries(data.sections || {}).map(([name, lines]) => `
+    async function loadOverview() {
+      const res = await fetch('/api/overview');
+      const data = await res.json();
+      document.getElementById('worklog-sections').innerHTML = Object.entries(data.sections || {}).map(([name, lines]) => `
         <div class="card">
           <h3>${escapeHtml(name)}</h3>
           <ul>${(lines || []).map(l => `<li>${escapeHtml(l)}</li>`).join('') || '<li class="muted">(none)</li>'}</ul>
         </div>
       `).join('');
 
-      const factsEl = document.getElementById('facts-list');
-      factsEl.innerHTML = (data.facts || []).map(f =>
+      document.getElementById('facts-list').innerHTML = (data.facts || []).map(f =>
         `<li><code>#${f.id}</code> ${escapeHtml(f.fact_text)} <span class="muted">(${escapeHtml(f.created_at)})</span></li>`
       ).join('') || '<li class="muted">No active facts yet.</li>';
+    }
 
-      if (data.search) {
-        const out = document.getElementById('ask-output');
-        out.classList.remove('hidden');
-        document.getElementById('ask-meta').textContent = `FTS5 search returned ${data.search.files.length} file(s) and ${data.search.facts.length} fact(s).`;
-        out.textContent = JSON.stringify(data.search, null, 2);
+    async function runQuickSearch() {
+      const q = document.getElementById('quick-search-q').value.trim();
+      if (!q) return;
+      const res = await fetch(`/api/overview?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      const out = document.getElementById('quick-search-out');
+      out.classList.remove('hidden');
+      out.textContent = JSON.stringify(data.search, null, 2);
+    }
+
+    async function submitWebCheckin() {
+      const mode = document.getElementById('chk-mode').value;
+      const done = document.getElementById('chk-done').value.trim();
+      const blockers = document.getElementById('chk-blockers').value.trim();
+      const planned = document.getElementById('chk-planned').value.trim();
+      await runAction('web_checkin', { mode, done, blockers, planned });
+      document.getElementById('chk-done').value = '';
+      document.getElementById('chk-blockers').value = '';
+      document.getElementById('chk-planned').value = '';
+      notifyToast('Check-in saved to daily log & indexed.');
+      await loadOverview();
+    }
+
+    async function loadChatHistory() {
+      const sid = document.getElementById('chat-session').value;
+      const res = await fetch(`/api/chat?session_id=${encodeURIComponent(sid)}`);
+      const data = await res.json();
+      const box = document.getElementById('chat-box');
+      if (!data.messages || !data.messages.length) {
+        box.innerHTML = `<div class="muted">Start a conversation with your worklogs, Git commits, facts, and uploaded proof-of-work documents.</div>`;
+        return;
       }
+      box.innerHTML = data.messages.map(m => {
+        const srcs = (m.sources || []).map(s => `<code>${escapeHtml(s.name || s.path)}</code>`).join(', ');
+        const meta = m.role === 'assistant'
+          ? `<div class="msg-meta">${m.offline ? 'Offline Vault Retrieval' : 'Local LLM'}${srcs ? ' &bull; Sources: ' + srcs : ''}</div>`
+          : '';
+        return `<div class="msg ${m.role}">${escapeHtml(m.content)}${meta}</div>`;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendPresetChat(txt) {
+      document.getElementById('chat-input').value = txt;
+      sendChat();
+    }
+
+    async function sendChat() {
+      const input = document.getElementById('chat-input');
+      const message = input.value.trim();
+      if (!message) return;
+      const session_id = document.getElementById('chat-session').value;
+      input.value = '';
+      const box = document.getElementById('chat-box');
+      box.innerHTML += `<div class="msg user">${escapeHtml(message)}</div>`;
+      box.innerHTML += `<div class="msg assistant muted" id="chat-thinking">Thinking...</div>`;
+      box.scrollTop = box.scrollHeight;
+
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id, message })
+      });
+      await res.json();
+      await loadChatHistory();
+    }
+
+    async function clearChat() {
+      const session_id = document.getElementById('chat-session').value;
+      await fetch('/api/chat/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id })
+      });
+      await loadChatHistory();
+      notifyToast('Chat session cleared.');
     }
 
     async function loadInbox() {
@@ -307,12 +539,23 @@
       const data = await res.json();
       const el = document.getElementById('inbox-list');
       if (!data.files || !data.files.length) {
-        el.innerHTML = '<li class="muted">No proof-of-work files uploaded to inbox yet.</li>';
+        el.innerHTML = '<li class="muted">No proof-of-work files uploaded yet.</li>';
         return;
       }
       el.innerHTML = data.files.map(f =>
-        `<li><code>${escapeHtml(f.file_type)}</code> <b>${escapeHtml(f.name)}</b> (${escapeHtml(f.doc_date || 'undated')}) &mdash; ${escapeHtml(f.summary)}</li>`
+        `<li><code>${escapeHtml(f.file_type)}</code> <b>${escapeHtml(f.name)}</b> (${escapeHtml(f.doc_date || 'undated')}) &mdash; ${escapeHtml(f.summary)}
+         <button class="btn sm secondary" style="margin-left:8px;" onclick="deleteInbox('${escapeAttr(f.path)}')">Remove</button></li>`
       ).join('');
+    }
+
+    async function deleteInbox(path) {
+      await fetch('/api/inbox/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path })
+      });
+      await Promise.all([loadInbox(), loadHealth()]);
+      notifyToast('Removed proof-of-work file.');
     }
 
     function fileToBase64(file) {
@@ -334,7 +577,6 @@
       const note = document.getElementById('pow-note').value.trim();
       const tags = document.getElementById('pow-tags').value.trim();
       const log_section = document.getElementById('pow-section').value;
-
       const results = [];
       for (const file of fileList) {
         status.textContent = `Uploading & indexing ${file.name}...`;
@@ -342,35 +584,122 @@
         const res = await fetch('/api/inbox/upload', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            filename: file.name,
-            content_base64,
-            note,
-            tags,
-            log_to_daily: true,
-            log_section
-          })
+          body: JSON.stringify({ filename: file.name, content_base64, note, tags, log_to_daily: true, log_section })
         });
         const data = await res.json();
-        if (data.ok) {
-          results.push(`Uploaded ${data.name} (${data.file_type}, ${data.indexed_chars} chars indexed)`);
-        } else {
-          results.push(`Failed ${file.name}: ${data.error}`);
-        }
+        results.push(data.ok ? `Uploaded ${data.name} (${data.indexed_chars} chars)` : `Failed ${file.name}: ${data.error}`);
       }
       status.textContent = results.join(' | ');
       document.getElementById('pow-files').value = '';
-      await Promise.all([loadInbox(), loadOverview(), loadHealth()]);
+      await Promise.all([loadInbox(), loadHealth()]);
+      notifyToast('Proof-of-work files indexed.');
     }
 
     const dz = document.getElementById('dropzone');
     dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
     dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
-    dz.addEventListener('drop', e => {
-      e.preventDefault();
-      dz.classList.remove('dragover');
-      handleFilesSelected(e.dataTransfer.files);
-    });
+    dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('dragover'); handleFilesSelected(e.dataTransfer.files); });
+
+    // Resume Studio
+    function collectProfileForm() {
+      return {
+        full_name: document.getElementById('r-name').value.trim() || 'Your Name',
+        headline: document.getElementById('r-headline').value.trim() || 'Software & AI Systems Engineer',
+        email: document.getElementById('r-email').value.trim(),
+        phone: document.getElementById('r-phone').value.trim(),
+        location: document.getElementById('r-location').value.trim(),
+        links: document.getElementById('r-links').value.trim(),
+        education: document.getElementById('r-edu').value.trim(),
+        extra_skills: document.getElementById('r-skills').value.trim()
+      };
+    }
+
+    async function loadProfile() {
+      const res = await fetch('/api/resume/profile');
+      const { profile } = await res.json();
+      document.getElementById('r-name').value = profile.full_name || '';
+      document.getElementById('r-headline').value = profile.headline || '';
+      document.getElementById('r-email').value = profile.email || '';
+      document.getElementById('r-phone').value = profile.phone || '';
+      document.getElementById('r-location').value = profile.location || '';
+      document.getElementById('r-links').value = profile.links || '';
+      document.getElementById('r-edu').value = profile.education || '';
+      document.getElementById('r-skills').value = profile.extra_skills || '';
+    }
+
+    async function saveProfile() {
+      await fetch('/api/resume/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(collectProfileForm())
+      });
+      notifyToast('Candidate profile saved.');
+    }
+
+    async function loadJdFile(file) {
+      if (!file) return;
+      const content_base64 = await fileToBase64(file);
+      const res = await fetch('/api/inbox/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name, content_base64, tags: 'job_description', log_to_daily: false })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        document.getElementById('r-jd').value = data.extracted_text || data.summary;
+        notifyToast(`Loaded JD from ${file.name}`);
+      }
+    }
+
+    async function generateResume() {
+      const jd_text = document.getElementById('r-jd').value.trim();
+      if (!jd_text) { notifyToast('Please paste or upload a Job Description first.'); return; }
+      const target_role = document.getElementById('r-role').value.trim();
+      const status = document.getElementById('resume-status');
+      status.textContent = 'Analyzing JD against worklogs & generating PDF/DOCX/MD...';
+
+      const res = await fetch('/api/resume/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jd_text, target_role, profile: collectProfileForm() })
+      });
+      const data = await res.json();
+      if (!data.ok) { status.textContent = `Error: ${data.error}`; return; }
+
+      status.textContent = data.offline
+        ? 'Generated structured resume directly from vault evidence (LLM offline).'
+        : 'Generated LLM-tailored resume grounded in your vault evidence.';
+
+      document.getElementById('resume-result-card').classList.remove('hidden');
+      const ats = data.ats_match || {};
+      document.getElementById('ats-badge').textContent = `ATS Keyword Match: ${ats.match_percent ?? 0}%`;
+      document.getElementById('ats-keywords').textContent =
+        `Matched: ${(ats.matched_keywords || []).slice(0, 8).join(', ') || 'none'}` +
+        ((ats.missing_keywords || []).length ? ` | Gaps: ${ats.missing_keywords.slice(0, 5).join(', ')}` : '');
+
+      const f = data.files;
+      document.getElementById('resume-download-btns').innerHTML = `
+        <a class="btn" style="text-decoration:none;" href="/api/resume/download?file=${encodeURIComponent(f.pdf)}">Download PDF</a>
+        <a class="btn secondary" style="text-decoration:none;" href="/api/resume/download?file=${encodeURIComponent(f.docx)}">Download DOCX</a>
+        <a class="btn secondary" style="text-decoration:none;" href="/api/resume/download?file=${encodeURIComponent(f.md)}">Download MD</a>
+        <a class="btn secondary" style="text-decoration:none;" href="/api/resume/download?file=${encodeURIComponent(f.html)}">Download HTML</a>
+      `;
+      document.getElementById('resume-preview').innerHTML = data.html;
+      await loadResumeList();
+    }
+
+    async function loadResumeList() {
+      const res = await fetch('/api/resume/list');
+      const data = await res.json();
+      const el = document.getElementById('resume-history');
+      if (!data.files || !data.files.length) {
+        el.innerHTML = '<li class="muted">No generated resumes yet.</li>';
+        return;
+      }
+      el.innerHTML = data.files.map(f =>
+        `<li><code>${escapeHtml(f.ext.toUpperCase())}</code> <a style="color:var(--accent);" href="/api/resume/download?file=${encodeURIComponent(f.name)}">${escapeHtml(f.name)}</a> <span class="muted">(${Math.round(f.size_bytes/1024)} KB)</span></li>`
+      ).join('');
+    }
 
     async function runAction(action, extra = {}) {
       const res = await fetch('/api/actions', {
@@ -379,56 +708,19 @@
         body: JSON.stringify({ action, ...extra })
       });
       const data = await res.json();
-      if (action !== 'ask') {
-        document.getElementById('action-msg').textContent = `${action}: ${JSON.stringify(data)}`;
-        await loadHealth();
-      }
+      await loadHealth();
       return data;
-    }
-
-    async function addLogEntry() {
-      const section = document.getElementById('log-section').value;
-      const text = document.getElementById('log-text').value.trim();
-      if (!text) return;
-      await runAction('log_entry', { section, text });
-      document.getElementById('log-text').value = '';
-      await loadOverview();
     }
 
     async function addFact() {
       const fact_text = document.getElementById('fact-text').value.trim();
       const supRaw = document.getElementById('fact-supersedes').value.trim();
       if (!fact_text) return;
-      await runAction('upsert_fact', {
-        fact_text,
-        supersedes_id: supRaw ? parseInt(supRaw, 10) : null
-      });
+      await runAction('upsert_fact', { fact_text, supersedes_id: supRaw ? parseInt(supRaw, 10) : null });
       document.getElementById('fact-text').value = '';
       document.getElementById('fact-supersedes').value = '';
       await loadOverview();
-    }
-
-    async function searchVault() {
-      const q = document.getElementById('ask-input').value.trim();
-      if (q) await loadOverview(q);
-    }
-
-    function quickAsk(prompt) {
-      document.getElementById('ask-input').value = prompt;
-      askAgent();
-    }
-
-    async function askAgent() {
-      const query = document.getElementById('ask-input').value.trim();
-      if (!query) return;
-      const out = document.getElementById('ask-output');
-      const meta = document.getElementById('ask-meta');
-      out.classList.remove('hidden');
-      meta.textContent = 'Querying vault and agent...';
-      out.textContent = 'Thinking...';
-      const data = await runAction('ask', { query });
-      meta.textContent = `Mode: ${data.offline ? 'Offline Vault Retrieval' : 'Local LLM'} | Tools: ${(data.tools_used || []).join(', ')}`;
-      out.textContent = data.answer || JSON.stringify(data, null, 2);
+      notifyToast('Fact saved.');
     }
 
     async function loadSettings() {
@@ -436,7 +728,6 @@
       const data = await res.json();
       currentSettings = data.settings;
       document.getElementById('cfg-path').textContent = data.config_path || 'Using defaults';
-
       const s = currentSettings;
       document.getElementById('settings-form').innerHTML = `
         <div class="card">
@@ -502,15 +793,17 @@
         body: JSON.stringify(s)
       });
       const data = await res.json();
-      document.getElementById('settings-msg').textContent = data.ok ? `Saved to ${data.config_path}` : `Error: ${data.error}`;
+      notifyToast(data.ok ? `Settings saved to ${data.config_path}` : `Error: ${data.error}`);
+      await loadHealth();
     }
 
     function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      return String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
     function escapeAttr(str) { return escapeHtml(str); }
 
     loadHealth();
+    loadOverview();
   </script>
 </body>
 </html>
