@@ -13,8 +13,8 @@ import pymupdf
 import pytest
 
 from dusker.config import DuskerConfig, LLMConfig, VaultConfig, save_config
-from dusker.llm.loop import run_chat_turn
-from dusker.resume.builder import CandidateProfile, build_resume
+from dusker.llm.loop import is_compact_model, run_chat_turn
+from dusker.resume.builder import CandidateProfile, _resolve_resume_model, build_resume
 from dusker.vault.bootstrap import bootstrap_vault
 from dusker.vault.db import VaultDB
 from dusker.web.server import create_server
@@ -190,3 +190,24 @@ def test_live_ollama_e2e_chat_and_resume(tmp_path: Path) -> None:
     assert resume_res["offline"] is False
     assert (Path(resume_res["resumes_dir"]) / resume_res["files"]["pdf"]).is_file()
     assert (Path(resume_res["resumes_dir"]) / resume_res["files"]["docx"]).is_file()
+
+
+def test_compact_model_detection_and_resume_model_fallback() -> None:
+    assert is_compact_model("llama3.2:1b") is True
+    assert is_compact_model("qwen2.5:1.5b") is True
+    assert is_compact_model("gemma4:e4b") is False
+
+    from dusker.llm.client import LocalLLMClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"id": "llama3.2:1b"}]})
+
+    cfg = DuskerConfig(llm=LLMConfig(model="llama3.2:1b", resume_model="gemma4:e4b"))
+    client = LocalLLMClient(cfg.llm, transport=httpx.MockTransport(handler))
+    assert _resolve_resume_model(cfg, client) == "llama3.2:1b"
+
+    def handler_both(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"id": "llama3.2:1b"}, {"id": "gemma4:e4b"}]})
+
+    client_both = LocalLLMClient(cfg.llm, transport=httpx.MockTransport(handler_both))
+    assert _resolve_resume_model(cfg, client_both) == "gemma4:e4b"

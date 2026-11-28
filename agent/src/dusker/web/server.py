@@ -70,7 +70,9 @@ def _probe_llm(cfg: DuskerConfig) -> dict[str, Any]:
                 "online": True,
                 "provider": cfg.llm.provider,
                 "model": cfg.llm.model,
+                "resume_model": cfg.llm.resume_model,
                 "model_available": cfg.llm.model in ids,
+                "resume_model_available": bool(cfg.llm.resume_model and cfg.llm.resume_model in ids),
                 "available_models": ids[:20],
             }
     except Exception as exc:
@@ -78,7 +80,9 @@ def _probe_llm(cfg: DuskerConfig) -> dict[str, Any]:
             "online": False,
             "provider": cfg.llm.provider,
             "model": cfg.llm.model,
+            "resume_model": cfg.llm.resume_model,
             "model_available": False,
+            "resume_model_available": False,
             "available_models": [],
             "error": str(exc),
         }

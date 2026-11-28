@@ -32,11 +32,27 @@ class LocalLLMClient:
         self.cfg = cfg
         self.transport = transport
 
+    def list_models(self) -> list[str]:
+        raw_base = self.cfg.base_url.rstrip("/")
+        if is_local_url(raw_base):
+            raw_base = raw_base.replace("://localhost:", "://127.0.0.1:")
+        url = f"{raw_base}/models"
+        trust_env = not is_local_url(url)
+        try:
+            with httpx.Client(timeout=httpx.Timeout(1.5, connect=0.6), transport=self.transport, trust_env=trust_env) as client:
+                resp = client.get(url)
+                resp.raise_for_status()
+                data = resp.json()
+                return [m["id"] for m in data.get("data", []) if isinstance(m, dict) and m.get("id")]
+        except Exception:
+            return []
+
     def chat(
         self,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
         model_override: str | None = None,
+        response_format: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         raw_base = self.cfg.base_url.rstrip("/")
         if is_local_url(raw_base):
@@ -51,6 +67,8 @@ class LocalLLMClient:
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
+        if response_format:
+            payload["response_format"] = response_format
 
         if self.cfg.provider.lower() == "ollama":
             payload["options"] = {

@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from dusker.collector.aggregator import collect_and_log
 from dusker.config import DuskerConfig
-from dusker.llm.loop import run_agent_turn
+from dusker.llm.loop import run_chat_turn
 from dusker.scheduler.notify import send_priority_notification
 from dusker.vault.db import VaultDB, utc_now_iso
 from dusker.vault.indexer import index_vault
@@ -148,7 +148,7 @@ def run_talk_session(
     db.set_state("last_user_update_at", utc_now_iso())
     index_vault(cfg.vault.resolved_path, db, active_persona)
 
-    reply = run_agent_turn(cfg, db, user_prompt=user_text, persona=active_persona)
+    reply = run_chat_turn(cfg, db, user_message=user_text, session_id="voice", persona=active_persona)
     answer = reply.get("answer", "")
     print(f"\nDusker: {answer}")
 

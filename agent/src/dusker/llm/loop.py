@@ -126,6 +126,12 @@ def _format_offline_answer(
     }
 
 
+def is_compact_model(model_name: str) -> bool:
+    """Detect ultra-compact <=2B models where pre-injected context outperforms 6-tool schemas."""
+    low = model_name.lower()
+    return any(tag in low for tag in (":1b", ":0.5b", ":1.5b", ":2b", "-1b", "-1.5b", "-2b"))
+
+
 def run_agent_turn(
     cfg: DuskerConfig,
     db: VaultDB,
@@ -174,9 +180,13 @@ def run_agent_turn(
     tools = executor or ToolExecutor(cfg, db)
     tool_trace: list[str] = []
     seen_calls: set[tuple[str, str]] = set()
+    compact = is_compact_model(cfg.llm.model)
 
     try:
-        use_tools = True
+        # For <=2B models when context is already pre-injected, skip heavy tool schemas for fast, reliable replies
+        use_tools = not (inject_context and compact)
+        if inject_context and compact:
+            tool_trace.append("stage2_context_direct")
         for step in range(max_steps):
             allow_tools_this_step = use_tools and (step < max_steps - 1)
             try:
@@ -203,6 +213,7 @@ def run_agent_turn(
                 return {
                     "ok": True,
                     "offline": False,
+                    "model_used": cfg.llm.model,
                     "answer": answer,
                     "sources": sources,
                     "tools_used": tool_trace,

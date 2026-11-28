@@ -212,6 +212,16 @@ def _extract_json_block(text: str) -> dict[str, Any] | None:
         return None
 
 
+def _resolve_resume_model(cfg: DuskerConfig, llm: LocalLLMClient) -> str:
+    """Use configured resume_model if available on the server, else fall back to llm.model."""
+    desired = (cfg.llm.resume_model or "").strip()
+    if desired and desired != cfg.llm.model:
+        available = llm.list_models()
+        if desired in available:
+            return desired
+    return cfg.llm.model
+
+
 def _llm_tailor_resume(
     cfg: DuskerConfig,
     profile: CandidateProfile,
@@ -219,9 +229,10 @@ def _llm_tailor_resume(
     jd_text: str,
     evidence: dict[str, Any],
     client: LocalLLMClient | None = None,
-) -> tuple[dict[str, Any], bool]:
+) -> tuple[dict[str, Any], bool, str, bool]:
     fallback = _fallback_structured_resume(profile, target_role, evidence)
     llm = client or LocalLLMClient(cfg.llm)
+    chosen_model = _resolve_resume_model(cfg, llm)
 
     ev_lines: list[str] = []
     for repo, commits in evidence.get("repo_commits", {}).items():
@@ -234,15 +245,15 @@ def _llm_tailor_resume(
         ev_lines.append(f"Proof File ({Path(f['path']).name}): {f['summary']}")
 
     if not ev_lines:
-        return fallback, True
+        return fallback, True, chosen_model, False
 
     prompt = (
         "You are an expert ATS Resume Writer. Using ONLY the verified evidence below (never invent companies, "
         "degrees, or metrics), tailor a concise resume JSON for the target role.\n\n"
         f"Target Role: {target_role or profile.headline}\n"
-        f"Job Description:\n{jd_text[:2500]}\n\n"
+        f"Job Description:\n{jd_text[:2000]}\n\n"
         f"Candidate Extra Skills: {profile.extra_skills}\n"
-        "Verified Work Evidence:\n" + "\n".join(ev_lines[:24]) + "\n\n"
+        "Verified Work Evidence:\n" + "\n".join(ev_lines[:20]) + "\n\n"
         "Return STRICT JSON only with keys:\n"
         '{"summary": string, "skills": [string], '
         '"experience_items": [{"title": string, "context": string, "bullets": [string]}], '
@@ -250,7 +261,18 @@ def _llm_tailor_resume(
     )
 
     try:
-        resp = llm.chat([{"role": "user", "content": prompt}], tools=None)
+        try:
+            resp = llm.chat(
+                [{"role": "user", "content": prompt}],
+                tools=None,
+                model_override=chosen_model,
+                response_format={"type": "json_object"},
+            )
+        except LLMModelError as err:
+            if err.status_code == 400:
+                resp = llm.chat([{"role": "user", "content": prompt}], tools=None, model_override=chosen_model)
+            else:
+                raise
         raw = resp["choices"][0]["message"].get("content", "")
         parsed = _extract_json_block(raw)
         if parsed and parsed.get("summary"):
@@ -260,10 +282,10 @@ def _llm_tailor_resume(
                 "experience_items": parsed.get("experience_items") or fallback["experience_items"],
                 "proof_highlights": parsed.get("proof_highlights") or fallback["proof_highlights"],
             }
-            return merged, False
-        return fallback, False
+            return merged, False, chosen_model, True
+        return fallback, False, chosen_model, False
     except (LLMOfflineError, LLMModelError, KeyError, IndexError):
-        return fallback, True
+        return fallback, True, chosen_model, False
 
 
 def render_resume_markdown(
@@ -479,7 +501,9 @@ def build_resume(
         save_resume_profile(db, profile)
 
     evidence = gather_resume_evidence(cfg, db, jd_text, active_persona)
-    structured, offline = _llm_tailor_resume(cfg, active_profile, target_role, jd_text, evidence, client=client)
+    structured, offline, model_used, llm_tailored = _llm_tailor_resume(
+        cfg, active_profile, target_role, jd_text, evidence, client=client
+    )
 
     md_text = render_resume_markdown(active_profile, target_role, structured)
     html_text = render_resume_html(active_profile, target_role, structured)
@@ -499,6 +523,8 @@ def build_resume(
     return {
         "ok": True,
         "offline": offline,
+        "model_used": model_used,
+        "llm_tailored": llm_tailored,
         "base_name": base_name,
         "resumes_dir": str(resumes_dir),
         "files": {

@@ -9,7 +9,8 @@ llm:
   provider: "ollama" # "ollama" or "llama.cpp"
   base_url: "http://localhost:11434/v1"
   api_key: "ollama" # Placeholder for local OpenAI-compatible endpoints
-  model: "gemma4:e4b"
+  model: "gemma4:e4b" # Default chat & tool model (or "llama3.2:1b" for ultra-low RAM)
+  resume_model: "" # Optional stronger model dedicated to Resume Studio & deep synthesis
   num_ctx: 8192
   num_thread: 6 # Set to physical CPU cores
   temperature: 0.2

@@ -40,6 +40,7 @@ class LLMConfig(BaseModel):
     base_url: str = "http://localhost:11434/v1"
     api_key: str = "ollama"
     model: str = "gemma4:e4b"
+    resume_model: str = "" # Optional stronger model for resume tailoring; falls back to `model`
     num_ctx: int = 8192
     num_thread: int = 6
     temperature: float = 0.2

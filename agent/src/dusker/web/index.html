@@ -174,8 +174,9 @@
             <span class="muted">Multi-turn memory grounded in SQLite FTS5, active facts, and uploaded documents.</span>
           </div>
           <div class="row">
-            <select id="chat-session" style="width:160px;" onchange="loadChatHistory()">
+            <select id="chat-session" style="width:185px;" onchange="loadChatHistory()">
               <option value="default">Session: Default</option>
+              <option value="voice">Session: Voice (Sarvam)</option>
               <option value="standup">Session: Standup</option>
               <option value="career">Session: Career Q&amp;A</option>
             </select>
@@ -667,8 +668,10 @@
       if (!data.ok) { status.textContent = `Error: ${data.error}`; return; }
 
       status.textContent = data.offline
-        ? 'Generated structured resume directly from vault evidence (LLM offline).'
-        : 'Generated LLM-tailored resume grounded in your vault evidence.';
+        ? `Generated structured resume from vault evidence (model fallback: ${data.model_used || 'offline'}).`
+        : (data.llm_tailored
+            ? `Generated AI-tailored resume using ${data.model_used}.`
+            : `Generated structured resume from vault evidence (${data.model_used} returned non-JSON).`);
 
       document.getElementById('resume-result-card').classList.remove('hidden');
       const ats = data.ats_match || {};
@@ -734,7 +737,8 @@
           <h3>LLM &amp; Vault</h3>
           <label>Vault Path<input id="s-vault-path" value="${escapeAttr(s.vault.path)}" /></label>
           <label>LLM Base URL<input id="s-llm-url" value="${escapeAttr(s.llm.base_url)}" /></label>
-          <label>Model<input id="s-llm-model" value="${escapeAttr(s.llm.model)}" /></label>
+          <label>Chat &amp; Voice Model<input id="s-llm-model" value="${escapeAttr(s.llm.model)}" /></label>
+          <label>Resume Model (optional stronger model)<input id="s-llm-resume-model" value="${escapeAttr(s.llm.resume_model || '')}" placeholder="e.g. gemma4:e4b" /></label>
           <label>Context (num_ctx)<input id="s-llm-ctx" type="number" value="${s.llm.num_ctx}" /></label>
           <label>CPU Threads<input id="s-llm-threads" type="number" value="${s.llm.num_thread}" /></label>
         </div>
@@ -770,6 +774,7 @@
       s.vault.path = document.getElementById('s-vault-path').value.trim();
       s.llm.base_url = document.getElementById('s-llm-url').value.trim();
       s.llm.model = document.getElementById('s-llm-model').value.trim();
+      s.llm.resume_model = document.getElementById('s-llm-resume-model').value.trim();
       s.llm.num_ctx = parseInt(document.getElementById('s-llm-ctx').value, 10);
       s.llm.num_thread = parseInt(document.getElementById('s-llm-threads').value, 10);
       s.collector.activitywatch_url = document.getElementById('s-aw-url').value.trim();
