@@ -1,0 +1,59 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Go binaries (anchored so daemon/cmd/duskerd/ source is NOT ignored)
+/daemon/bin/
+/duskerd
+/duskerd.exe
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Secrets, keys & local env/config overrides
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*credentials*
+secrets.*
+config.yaml
+config.local.yaml
+*.local.yaml
+
+# Private vault, SQLite & captured media
+Worklog_Vault/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.flac
+capture_*.png
+*.log
+
+# OS & IDE metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.tmp
+*.bak

@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dusker — Worklog Agent Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --border: #334155;
+      --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+      --ok: #22c55e; --warn: #f59e0b; --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.45;
+    }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      padding: 14px 22px; border-bottom: 1px solid var(--border); background: #0b1120;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; letter-spacing: 0.3px; }
+    .tabs { display: flex; gap: 8px; }
+    .tab-btn {
+      background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 0.9rem;
+    }
+    .tab-btn.active { border-color: var(--accent); color: var(--accent); }
+    main { max-width: 1120px; margin: 20px auto; padding: 0 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 16px; margin-bottom: 14px;
+    }
+    .card h2, .card h3 { margin: 0 0 10px; font-size: 0.98rem; color: #f8fafc; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.75rem; font-weight: 600;
+    }
+    .ok { background: rgba(34,197,94,0.15); color: var(--ok); }
+    .warn { background: rgba(245,158,11,0.15); color: var(--warn); }
+    .err { background: rgba(239,68,68,0.15); color: var(--err); }
+    .muted { color: var(--muted); font-size: 0.86rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    button.btn {
+      background: #0284c7; color: #fff; border: none; border-radius: 6px;
+      padding: 7px 14px; cursor: pointer; font-size: 0.88rem;
+    }
+    button.btn.secondary { background: #334155; }
+    button.btn.danger { background: #b91c1c; }
+    input, select, textarea {
+      width: 100%; background: #0f172a; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 7px 10px; font-size: 0.88rem; margin-top: 4px;
+    }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 10px; }
+    ul { margin: 6px 0; padding-left: 18px; }
+    li { margin-bottom: 4px; font-size: 0.9rem; }
+    .hidden { display: none; }
+    pre {
+      background: #0b1120; padding: 10px; border-radius: 6px; overflow-x: auto;
+      font-size: 0.82rem; white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Dusker — Personal Worklog Agent</h1>
+      <span class="muted">Zero-Idle-RAM Local Assistant &bull; Windows &amp; macOS</span>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="showTab('health', this)">Health &amp; Controls</button>
+      <button class="tab-btn" onclick="showTab('worklog', this)">Today &amp; Search</button>
+      <button class="tab-btn" onclick="showTab('facts', this)">Facts</button>
+      <button class="tab-btn" onclick="showTab('settings', this)">Settings</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- HEALTH TAB -->
+    <section id="tab-health">
+      <div class="card">
+        <div class="row" style="justify-content: space-between;">
+          <div>
+            <h2>Master Controls</h2>
+            <span class="muted">Shortcuts: Hold <code>F9</code> 5s (Pause/Resume) &bull; Press <code>F9</code> 3&times; (Talk Mode)</span>
+          </div>
+          <div class="row">
+            <button id="btn-pause" class="btn secondary" onclick="runAction('pause_toggle')">Toggle Pause</button>
+            <button id="btn-talk" class="btn secondary" onclick="runAction('talk_toggle')">Toggle Talk Mode</button>
+            <button class="btn" onclick="runAction('collect')">Collect Now</button>
+            <button class="btn secondary" onclick="runAction('index')">Re-Index Vault</button>
+          </div>
+        </div>
+        <div id="action-msg" class="muted" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="grid" id="health-cards">Loading health...</div>
+    </section>
+
+    <!-- WORKLOG & SEARCH TAB -->
+    <section id="tab-worklog" class="hidden">
+      <div class="card">
+        <h2>Ask / Search Vault</h2>
+        <div class="row">
+          <input id="ask-input" placeholder="Ask about past work or search FTS5 vault..." style="flex:1;" />
+          <button class="btn secondary" onclick="searchVault()">FTS5 Search</button>
+          <button class="btn" onclick="askAgent()">Ask Agent</button>
+        </div>
+        <pre id="ask-output" class="hidden"></pre>
+      </div>
+
+      <div class="card">
+        <h2>Quick Log Entry</h2>
+        <div class="row">
+          <select id="log-section" style="width:160px;">
+            <option value="Done">Done</option>
+            <option value="Planned">Planned</option>
+            <option value="Blockers">Blockers</option>
+            <option value="Notes">Notes</option>
+          </select>
+          <input id="log-text" placeholder="What did you complete or plan next?" style="flex:1;" />
+          <button class="btn" onclick="addLogEntry()">Add Entry</button>
+        </div>
+      </div>
+
+      <div id="worklog-sections" class="grid"></div>
+    </section>
+
+    <!-- FACTS TAB -->
+    <section id="tab-facts" class="hidden">
+      <div class="card">
+        <h2>Add Long-Term Fact</h2>
+        <div class="row">
+          <input id="fact-text" placeholder="Concise atomic fact..." style="flex:1;" />
+          <input id="fact-supersedes" placeholder="Supersedes ID (optional)" style="width:180px;" />
+          <button class="btn" onclick="addFact()">Save Fact</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Active Facts</h2>
+        <ul id="facts-list"></ul>
+      </div>
+    </section>
+
+    <!-- SETTINGS TAB -->
+    <section id="tab-settings" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
+          <div>
+            <h2>Configuration (<code>config.yaml</code>)</h2>
+            <span id="cfg-path" class="muted"></span>
+          </div>
+          <button class="btn" onclick="saveSettings()">Save Settings</button>
+        </div>
+        <div class="grid" id="settings-form"></div>
+        <div id="settings-msg" class="muted" style="margin-top:8px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let currentSettings = null;
+
+    function showTab(name, btn) {
+      for (const s of document.querySelectorAll('main > section')) s.classList.add('hidden');
+      for (const b of document.querySelectorAll('.tab-btn')) b.classList.remove('active');
+      document.getElementById('tab-' + name).classList.remove('hidden');
+      if (btn) btn.classList.add('active');
+      if (name === 'health') loadHealth();
+      if (name === 'worklog' || name === 'facts') loadOverview();
+      if (name === 'settings') loadSettings();
+    }
+
+    function badge(ok, yesText = 'Online', noText = 'Offline') {
+      return `<span class="badge ${ok ? 'ok' : 'err'}">${ok ? yesText : noText}</span>`;
+    }
+
+    async function loadHealth() {
+      const res = await fetch('/api/health');
+      const h = await res.json();
+      const paused = h.state.tracking_paused;
+      const talk = h.state.talk_mode_enabled;
+
+      document.getElementById('btn-pause').textContent = paused ? 'Resume Tracking (Paused)' : 'Pause Tracking';
+      document.getElementById('btn-pause').className = 'btn ' + (paused ? 'danger' : 'secondary');
+      document.getElementById('btn-talk').textContent = talk ? 'Disable Talk Mode (On)' : 'Enable Talk Mode';
+
+      document.getElementById('health-cards').innerHTML = `
+        <div class="card">
+          <h3>Background Daemon</h3>
+          <div>${badge(h.daemon_running, 'Running', 'Stopped')}</div>
+          <p class="muted">Paused: <b>${paused}</b> &bull; Talk Mode: <b>${talk}</b><br>
+          Last Morning: ${h.state.last_morning_date || 'none'}<br>
+          Last Update: ${h.state.last_user_update_at || 'none'}</p>
+        </div>
+        <div class="card">
+          <h3>Local LLM (${h.llm.provider})</h3>
+          <div>${badge(h.llm.online)}</div>
+          <p class="muted">Model: <code>${h.llm.model}</code><br>
+          Pulled: <b>${h.llm.model_available}</b></p>
+        </div>
+        <div class="card">
+          <h3>ActivityWatch</h3>
+          <div>${badge(h.activitywatch.online)}</div>
+          <p class="muted">${h.activitywatch.url}<br>Fallback to Git + file probe when offline.</p>
+        </div>
+        <div class="card">
+          <h3>Sarvam Voice (${h.sarvam_voice.language_code})</h3>
+          <div>${badge(h.sarvam_voice.key_configured, 'API Key Set', 'Key Missing')}</div>
+          <p class="muted">STT: <code>${h.sarvam_voice.stt_model}</code><br>
+          TTS: <code>${h.sarvam_voice.tts_model}</code><br>
+          Env: <code>${h.sarvam_voice.api_key_env}</code></p>
+        </div>
+        <div class="card">
+          <h3>SQLite Vault</h3>
+          <p class="muted">Files indexed: <b>${h.vault.files_count}</b><br>
+          Active facts: <b>${h.vault.active_facts}</b><br>
+          Sessions today: <b>${h.vault.sessions_today}</b><br>
+          DB size: <b>${h.vault.db_size_kb} KB</b></p>
+        </div>
+        <div class="card">
+          <h3>System Resources (${h.system.os})</h3>
+          <p class="muted">RAM Available: <b>${h.system.memory_available_gb} / ${h.system.memory_total_gb} GB</b> (${h.system.memory_percent}% used)</p>
+        </div>
+      `;
+    }
+
+    async function loadOverview(query = '') {
+      const url = query ? `/api/overview?q=${encodeURIComponent(query)}` : '/api/overview';
+      const res = await fetch(url);
+      const data = await res.json();
+
+      const secEl = document.getElementById('worklog-sections');
+      secEl.innerHTML = Object.entries(data.sections || {}).map(([name, lines]) => `
+        <div class="card">
+          <h3>${name}</h3>
+          <ul>${(lines || []).map(l => `<li>${escapeHtml(l)}</li>`).join('') || '<li class="muted">(none)</li>'}</ul>
+        </div>
+      `).join('');
+
+      const factsEl = document.getElementById('facts-list');
+      factsEl.innerHTML = (data.facts || []).map(f =>
+        `<li><code>#${f.id}</code> ${escapeHtml(f.fact_text)} <span class="muted">(${f.created_at})</span></li>`
+      ).join('') || '<li class="muted">No active facts yet.</li>';
+
+      if (data.search) {
+        const out = document.getElementById('ask-output');
+        out.classList.remove('hidden');
+        out.textContent = JSON.stringify(data.search, null, 2);
+      }
+    }
+
+    async function runAction(action, extra = {}) {
+      const res = await fetch('/api/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, ...extra })
+      });
+      const data = await res.json();
+      document.getElementById('action-msg').textContent = `${action}: ${JSON.stringify(data)}`;
+      await loadHealth();
+      return data;
+    }
+
+    async function addLogEntry() {
+      const section = document.getElementById('log-section').value;
+      const text = document.getElementById('log-text').value.trim();
+      if (!text) return;
+      await runAction('log_entry', { section, text });
+      document.getElementById('log-text').value = '';
+      await loadOverview();
+    }
+
+    async function addFact() {
+      const fact_text = document.getElementById('fact-text').value.trim();
+      const supRaw = document.getElementById('fact-supersedes').value.trim();
+      if (!fact_text) return;
+      await runAction('upsert_fact', {
+        fact_text,
+        supersedes_id: supRaw ? parseInt(supRaw, 10) : null
+      });
+      document.getElementById('fact-text').value = '';
+      document.getElementById('fact-supersedes').value = '';
+      await loadOverview();
+    }
+
+    async function searchVault() {
+      const q = document.getElementById('ask-input').value.trim();
+      if (q) await loadOverview(q);
+    }
+
+    async function askAgent() {
+      const query = document.getElementById('ask-input').value.trim();
+      if (!query) return;
+      const out = document.getElementById('ask-output');
+      out.classList.remove('hidden');
+      out.textContent = 'Thinking...';
+      const data = await runAction('ask', { query });
+      out.textContent = data.answer || JSON.stringify(data, null, 2);
+    }
+
+    async function loadSettings() {
+      const res = await fetch('/api/settings');
+      const data = await res.json();
+      currentSettings = data.settings;
+      document.getElementById('cfg-path').textContent = data.config_path || 'Using defaults';
+
+      const s = currentSettings;
+      document.getElementById('settings-form').innerHTML = `
+        <div class="card">
+          <h3>LLM &amp; Vault</h3>
+          <label>Vault Path<input id="s-vault-path" value="${escapeAttr(s.vault.path)}" /></label>
+          <label>LLM Base URL<input id="s-llm-url" value="${escapeAttr(s.llm.base_url)}" /></label>
+          <label>Model<input id="s-llm-model" value="${escapeAttr(s.llm.model)}" /></label>
+          <label>Context (num_ctx)<input id="s-llm-ctx" type="number" value="${s.llm.num_ctx}" /></label>
+          <label>CPU Threads<input id="s-llm-threads" type="number" value="${s.llm.num_thread}" /></label>
+        </div>
+        <div class="card">
+          <h3>Collectors</h3>
+          <label>ActivityWatch URL<input id="s-aw-url" value="${escapeAttr(s.collector.activitywatch_url)}" /></label>
+          <label>Watched Repos (one per line)<textarea id="s-repos" rows="3">${escapeHtml((s.collector.watched_repos || []).join('\n'))}</textarea></label>
+          <label>Watched Fallback Dirs (one per line)<textarea id="s-dirs" rows="3">${escapeHtml((s.collector.watched_dirs || []).join('\n'))}</textarea></label>
+          <label>Poll Interval (sec)<input id="s-poll" type="number" value="${s.collector.poll_interval_seconds}" /></label>
+        </div>
+        <div class="card">
+          <h3>Scheduler &amp; Shortcuts</h3>
+          <label>Morning Start Hour (0-23)<input id="s-morning" type="number" value="${s.scheduler.morning_start_hour}" /></label>
+          <label>Check-In Interval (minutes)<input id="s-interval" type="number" value="${s.scheduler.checkin_interval_minutes}" /></label>
+          <label>Evening Standup Hour<input id="s-evening" type="number" value="${s.scheduler.evening_review_hour}" /></label>
+          <label>Master F9 Hold (ms)<input id="s-hold" type="number" value="${s.shortcuts.master_pause_hold_ms}" /></label>
+          <label>Talk F9 Press Count<input id="s-presses" type="number" value="${s.shortcuts.talk_press_count}" /></label>
+        </div>
+        <div class="card">
+          <h3>Sarvam Voice</h3>
+          <label>API Key Env Var<input id="s-v-env" value="${escapeAttr(s.voice.api_key_env)}" /></label>
+          <label>STT Model<input id="s-v-stt" value="${escapeAttr(s.voice.stt_model)}" /></label>
+          <label>TTS Model<input id="s-v-tts" value="${escapeAttr(s.voice.tts_model)}" /></label>
+          <label>TTS Speaker<input id="s-v-spk" value="${escapeAttr(s.voice.tts_speaker)}" /></label>
+          <label>Language Code<input id="s-v-lang" value="${escapeAttr(s.voice.language_code)}" /></label>
+        </div>
+      `;
+    }
+
+    async function saveSettings() {
+      if (!currentSettings) return;
+      const s = structuredClone(currentSettings);
+      s.vault.path = document.getElementById('s-vault-path').value.trim();
+      s.llm.base_url = document.getElementById('s-llm-url').value.trim();
+      s.llm.model = document.getElementById('s-llm-model').value.trim();
+      s.llm.num_ctx = parseInt(document.getElementById('s-llm-ctx').value, 10);
+      s.llm.num_thread = parseInt(document.getElementById('s-llm-threads').value, 10);
+      s.collector.activitywatch_url = document.getElementById('s-aw-url').value.trim();
+      s.collector.watched_repos = document.getElementById('s-repos').value.split('\n').map(x => x.trim()).filter(Boolean);
+      s.collector.watched_dirs = document.getElementById('s-dirs').value.split('\n').map(x => x.trim()).filter(Boolean);
+      s.collector.poll_interval_seconds = parseInt(document.getElementById('s-poll').value, 10);
+      s.scheduler.morning_start_hour = parseInt(document.getElementById('s-morning').value, 10);
+      s.scheduler.checkin_interval_minutes = parseInt(document.getElementById('s-interval').value, 10);
+      s.scheduler.evening_review_hour = parseInt(document.getElementById('s-evening').value, 10);
+      s.shortcuts.master_pause_hold_ms = parseInt(document.getElementById('s-hold').value, 10);
+      s.shortcuts.talk_press_count = parseInt(document.getElementById('s-presses').value, 10);
+      s.voice.api_key_env = document.getElementById('s-v-env').value.trim();
+      s.voice.stt_model = document.getElementById('s-v-stt').value.trim();
+      s.voice.tts_model = document.getElementById('s-v-tts').value.trim();
+      s.voice.tts_speaker = document.getElementById('s-v-spk').value.trim();
+      s.voice.language_code = document.getElementById('s-v-lang').value.trim();
+
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(s)
+      });
+      const data = await res.json();
+      document.getElementById('settings-msg').textContent = data.ok ? `Saved to ${data.config_path}` : `Error: ${data.error}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function escapeAttr(str) { return escapeHtml(str); }
+
+    loadHealth();
+  </script>
+</body>
+</html>

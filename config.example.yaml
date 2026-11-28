@@ -1,0 +1,51 @@
+# Dusker - Local-First Personal Worklog Agent Configuration Template
+# Copy this file to `config.yaml` and customize your watched repositories & settings.
+
+vault:
+  path: "~/Worklog_Vault"
+  default_persona: "default"
+
+llm:
+  provider: "ollama" # "ollama" or "llama.cpp"
+  base_url: "http://localhost:11434/v1"
+  api_key: "ollama" # Placeholder for local OpenAI-compatible endpoints
+  model: "gemma4:e4b"
+  num_ctx: 8192
+  num_thread: 6 # Set to physical CPU cores
+  temperature: 0.2
+  timeout_seconds: 120
+
+collector:
+  activitywatch_url: "http://localhost:5600/api/0"
+  watched_repos: [] # e.g., ["~/Documents/my-project"]
+  watched_dirs: [] # Fallback recently-modified directory scan when AW is offline
+  git_author: "" # Auto-detected from `git config user.name` if empty
+  poll_interval_seconds: 300
+  afk_threshold_seconds: 180
+  lookback_hours: 16
+
+scheduler:
+  morning_start_hour: 5 # Trigger morning plan after 5:00 AM on first active use
+  checkin_interval_minutes: 180 # Customizable: default every 3 hours if no update given
+  evening_review_hour: 19 # Suggested evening standup hour (adapts if user works later)
+  notification_priority: "high"
+
+shortcuts:
+  master_pause_key: "F9"
+  master_pause_hold_ms: 5000 # Hold F9 for 5 seconds to pause/resume all tracking & prompts
+  talk_toggle_key: "F9"
+  talk_press_count: 3 # Press F9 3 times to toggle optional Talk-to-Agent mode
+  talk_window_ms: 900 # Max window for triple-press detection
+
+voice:
+  enabled_by_default: false # Activated via triple-press F9 or `dusker talk`
+  provider: "sarvam"
+  api_key_env: "SARVAM_API_KEY"
+  base_url: "https://api.sarvam.ai"
+  stt_model: "saaras:v4"
+  stt_mode: "transcribe" # transcribe | translate | verbatim | translit | codemix
+  tts_model: "bulbul:v4-flash"
+  tts_speaker: "simran_en_customer"
+  language_code: "en-IN"
+  max_record_seconds: 28 # Sarvam synchronous REST limit is 30s
+  play_tts_reply: true
